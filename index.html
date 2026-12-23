@@ -63,7 +63,7 @@
 <body>
 <div class="app">
 <aside class="sidebar" id="sidebar">
-  <div class="brand"><div class="brand-mark">R</div><div><div class="brand-name">Reliure</div><div class="brand-sub">Bibliothèque personnelle</div><div class="brand-version">Version 1.3.0 · 23/12/2026</div></div></div>
+  <div class="brand"><div class="brand-mark">R</div><div><div class="brand-name">Reliure</div><div class="brand-sub">Bibliothèque personnelle</div><div class="brand-version">Version 1.4.0 · 24/12/2026</div></div></div>
   <div class="nav-label">Ma collection</div>
   <button class="nav-item active" data-page="library"><span class="nav-icon">▤</span> Tous les livres <span class="nav-count" id="side-total">0</span></button>
   <button class="nav-item" data-page="reading"><span class="nav-icon">◷</span> En cours de lecture <span class="nav-count" id="side-reading">0</span></button>
@@ -176,9 +176,11 @@ let accessToken=null,accessTokenExpiresAt=0,metaSheetReady=false,metaRows={},met
 const BOOK_META_HEADERS=['ID Reliure','Titre Reliure','Auteur Reliure','Format Reliure','Genre Reliure','Année Reliure','Genres Reliure','ISBN Reliure','ISBN-10 Reliure','ISBN-13 Reliure','Couverture Reliure','Statut Reliure','Note Reliure','Favori Reliure','Groupes Reliure','Notes Reliure','Date acquisition','Pages'];
 const LEGACY_BOOK_META_HEADERS=['ID Reliure','Statut Reliure','Note Reliure','Favori Reliure','Groupes Reliure','Notes Reliure','Date acquisition','Pages'];
 const COVER_META_HEADERS=['Source couverture','Date récupération couverture','Date dernière recherche couverture','Résultat dernière recherche couverture'];
+const ISBN_MATCH_HEADERS=['Propositions ISBN Reliure','Date recherche ISBN Reliure','Résultat recherche ISBN Reliure'];
 const oldMetaSchemas={};
 let selectionMode=false,selectedBookIds=new Set(),pendingGroupTarget='',addSelectionToNewGroup=false,barcodeStream=null,barcodeFrame=null,barcodeDetector=null,barcodeReader=null,barcodeControls=null,deferredInstallPrompt=null;
 let genreCleanupMap=new Map(),genreCleanupRaw=new Map(),genreCleanupPlan=null,coverScanRunning=false,coverScanPaused=false,coverScanStopRequested=false,coverScanStats={total:0,processed:0,found:0,missing:0,errors:0};
+let isbnMatchRunning=false,isbnMatchPaused=false,isbnMatchStopRequested=false,isbnMatchStats={total:0,processed:0,proposed:0,high:0,missing:0,errors:0};
 const DEFAULT_GROUPS=[{id:'g-tri',name:'À trier',icon:'⌕',color:'#b59a58',description:'Entrées de l’onglet « A TRIER » du classeur.'}];
 function setConnectionLabel(label,connected=false){const el=document.getElementById('connection-label'),btn=document.getElementById('connect-btn');if(el)el.textContent=label;if(btn)btn.textContent=connected?'Déconnexion':'Connexion Google';}
 function googleApi(path,options={}){if(!accessToken)throw new Error('Connexion Google requise.');return fetch('https://sheets.googleapis.com/v4/'+path,{...options,headers:{Authorization:'Bearer '+accessToken,'Content-Type':'application/json',...(options.headers||{})}}).then(async r=>{let data={};try{data=await r.json()}catch{}if(!r.ok){if(r.status===401){sessionStorage.removeItem('reliure_auth');accessToken=null;accessTokenExpiresAt=0;setConnectionLabel('Session Google expirée',false)}const msg=data?.error?.message||('Erreur Google Sheets ('+r.status+')');throw new Error(msg)}return data})}
@@ -191,7 +193,7 @@ function txt(value){return value===undefined||value===null?'':String(value).trim
 function mapSourceRows(rows,sheetName){
   const prefix=sheetName==='Bibliothèque'?'bib-':'tri-';
   return rows.map((row,i)=>{
-    const r=[...row];while(r.length<38)r.push('');
+    const r=[...row];while(r.length<41)r.push('');
     const rowNumber=i+2,sourceAuthor=txt(r[0]),sourceTitle=txt(r[1]);
     const author=txt(r[18])||txt(r[4])||sourceAuthor,title=txt(r[17])||txt(r[5])||sourceTitle;
     if(!author&&!title)return null;
@@ -210,11 +212,12 @@ function mapSourceRows(rows,sheetName){
       pages:Number(txt(r[33]))||'',status:txt(r[27])||'unclassified',
       rating:txt(r[28])?Number(txt(r[28]))||'':'',
       isbn,isbn10,isbn13,sourceIsbn:isbn,cover:/^https?:\/\//i.test(cover)?cover:'',
-      favorite:truthySheetValue(r[29]),groups,notes:txt(r[31]),acquired:txt(r[32]),coverSource:txt(r[34]),coverRetrievedAt:txt(r[35]),coverScanAt:txt(r[36]),coverScanResult:txt(r[37]),custom:false,added:rowNumber
+      favorite:truthySheetValue(r[29]),groups,notes:txt(r[31]),acquired:txt(r[32]),coverSource:txt(r[34]),coverRetrievedAt:txt(r[35]),coverScanAt:txt(r[36]),coverScanResult:txt(r[37]),
+      isbnSuggestions:parseJson(txt(r[38]),[]),isbnSearchAt:txt(r[39]),isbnSearchResult:txt(r[40]),custom:false,added:rowNumber
     };
   }).filter(Boolean);
 }
-function serializableBook(b){return {title:b.title||'',author:b.author||'',isbn:b.isbn||'',isbn10:b.isbn10||'',isbn13:b.isbn13||'',genre:b.genre||'',genres:b.genres||[],genreSource:b.genreSource||'',format:b.format||'',year:b.year||'',pages:b.pages||'',status:b.status||'unclassified',rating:b.rating||'',favorite:!!b.favorite,groups:b.groups||[],notes:b.notes||'',acquired:b.acquired||'',cover:b.cover||'',coverSource:b.coverSource||'',coverRetrievedAt:b.coverRetrievedAt||'',coverScanAt:b.coverScanAt||'',coverScanResult:b.coverScanResult||'',custom:!!b.custom,added:b.added||Date.now()};}
+function serializableBook(b){return {title:b.title||'',author:b.author||'',isbn:b.isbn||'',isbn10:b.isbn10||'',isbn13:b.isbn13||'',genre:b.genre||'',genres:b.genres||[],genreSource:b.genreSource||'',format:b.format||'',year:b.year||'',pages:b.pages||'',status:b.status||'unclassified',rating:b.rating||'',favorite:!!b.favorite,groups:b.groups||[],notes:b.notes||'',acquired:b.acquired||'',cover:b.cover||'',coverSource:b.coverSource||'',coverRetrievedAt:b.coverRetrievedAt||'',coverScanAt:b.coverScanAt||'',coverScanResult:b.coverScanResult||'',isbnSuggestions:b.isbnSuggestions||[],isbnSearchAt:b.isbnSearchAt||'',isbnSearchResult:b.isbnSearchResult||'',custom:!!b.custom,added:b.added||Date.now()};}
 
 async function ensureMetaSheet(){
   const info=await googleApi('spreadsheets/'+CONFIG.SPREADSHEET_ID+'?fields=sheets.properties(sheetId,title,gridProperties.columnCount)');
@@ -264,9 +267,9 @@ async function ensureBookMetadataHeaders(sheetName){
 }
 async function ensureCoverMetadataHeaders(sheetName){
   const sheetId=sheetIdsByTitle[sheetName],columnCount=sheetColumnCounts[sheetName]||0;
-  if(sheetId!==undefined&&columnCount<38){
-    await googleApi('spreadsheets/'+CONFIG.SPREADSHEET_ID+':batchUpdate',{method:'POST',body:JSON.stringify({requests:[{updateSheetProperties:{properties:{sheetId,gridProperties:{columnCount:38}},fields:'gridProperties.columnCount'}}]})});
-    sheetColumnCounts[sheetName]=38;
+  if(sheetId!==undefined&&columnCount<41){
+    await googleApi('spreadsheets/'+CONFIG.SPREADSHEET_ID+':batchUpdate',{method:'POST',body:JSON.stringify({requests:[{updateSheetProperties:{properties:{sheetId,gridProperties:{columnCount:41}},fields:'gridProperties.columnCount'}}]})});
+    sheetColumnCounts[sheetName]=41;
   }
   const current=await readValues("'"+sheetName+"'!AI1:AL1"),header=current[0]||[];
   const legacyPair=txt(header[0])===COVER_META_HEADERS[0]&&txt(header[1])===COVER_META_HEADERS[1];
@@ -287,6 +290,18 @@ async function ensureCoverMetadataHeaders(sheetName){
   throw new Error('Les colonnes AI à AL de « '+sheetName+' » contiennent des en-têtes différents de ceux attendus. Aucune donnée n’a été écrasée.');
 }
 
+async function ensureIsbnMatchHeaders(sheetName){
+  const header=(await readValues("'"+sheetName+"'!AM1:AO1"))[0]||[];
+  if(ISBN_MATCH_HEADERS.every((value,index)=>txt(header[index])===value))return;
+  if(!header.some(value=>txt(value))){
+    const existing=await readValues("'"+sheetName+"'!AM2:AO");
+    if(existing.some(row=>row.some(value=>txt(value))))throw new Error("Les colonnes AM à AO de « "+sheetName+" » contiennent déjà des données sans en-têtes. Rien n’a été modifié.");
+    await updateValues("'"+sheetName+"'!AM1:AO1",[ISBN_MATCH_HEADERS]);
+    return;
+  }
+  throw new Error("Les colonnes AM à AO de « "+sheetName+" » contiennent des en-têtes différents de ceux attendus. Aucune donnée n’a été écrasée.");
+}
+
 function truthySheetValue(value){return ['TRUE','1','YES','OUI'].includes(txt(value).toUpperCase());}
 function buildBookOverrideRow(book,id){
   const genreSource=book.genreSource||(book.genres||[]).join(', ')||book.genre||'';
@@ -297,7 +312,8 @@ function buildBookOverrideRow(book,id){
     id,book.title||'',book.author||'',book.format||'Physique',book.genre||'',book.year||'',genreSource,
     isbn,isbn10,isbn13,book.cover||'',book.status||'unclassified',book.rating||'',
     book.favorite?'TRUE':'FALSE',JSON.stringify(book.groups||[]),book.notes||'',book.acquired||'',book.pages||'',
-    book.coverSource||'',book.coverRetrievedAt||'',book.coverScanAt||'',book.coverScanResult||''
+    book.coverSource||'',book.coverRetrievedAt||'',book.coverScanAt||'',book.coverScanResult||'',
+    JSON.stringify(book.isbnSuggestions||[]),book.isbnSearchAt||'',book.isbnSearchResult||''
   ];
 }
 
@@ -305,7 +321,7 @@ async function migrateSourceMetadata(sheetName,rows){
   const prefix=sheetName==='Bibliothèque'?'bib-':'tri-';
   const metadataRows=[],basicWrites=[],deletions=[];
   rows.forEach((sourceRow,index)=>{
-    const row=[...sourceRow];while(row.length<38)row.push('');
+    const row=[...sourceRow];while(row.length<41)row.push('');
     const rowNumber=index+2,id=txt(row[16])||prefix+rowNumber;
     const legacy=parseJson(metaCache['book:'+id],null);
     if(legacy?.deleted)deletions.push({id,rowNumber,sourceSheet:sheetName});
@@ -339,7 +355,10 @@ async function migrateSourceMetadata(sheetName,rows){
       coverSource:legacy?.coverSource??txt(row[34]),
       coverRetrievedAt:legacy?.coverRetrievedAt??txt(row[35]),
       coverScanAt:legacy?.coverScanAt??txt(row[36]),
-      coverScanResult:legacy?.coverScanResult??txt(row[37])
+      coverScanResult:legacy?.coverScanResult??txt(row[37]),
+      isbnSuggestions:legacy?.isbnSuggestions??parseJson(txt(row[38]),[]),
+      isbnSearchAt:legacy?.isbnSearchAt??txt(row[39]),
+      isbnSearchResult:legacy?.isbnSearchResult??txt(row[40])
     };
     if(legacy&&!legacy.deleted){
       basicWrites.push({range:"'"+sheetName+"'!A"+rowNumber+":D"+rowNumber,values:[[book.author,book.title,book.format,book.genre]]});
@@ -349,14 +368,14 @@ async function migrateSourceMetadata(sheetName,rows){
   if(rows.length){
     await updateValuesBatch([
       ...basicWrites,
-      {range:"'"+sheetName+"'!Q2:AL"+(rows.length+1),values:metadataRows},
+      {range:"'"+sheetName+"'!Q2:AO"+(rows.length+1),values:metadataRows},
       {range:"'"+sheetName+"'!Q1:AH1",values:[BOOK_META_HEADERS]}
     ]);
   }
   return deletions;
 }
 function legacyBookRow(book,id){
-  const row=Array(38).fill('');
+  const row=Array(41).fill('');
   row[0]=book.author||'';row[1]=book.title||'';row[2]=book.format||'Physique';row[3]=book.genre||'';
   buildBookOverrideRow(book,id).forEach((value,i)=>{row[16+i]=value;});
   return row;
@@ -402,7 +421,8 @@ async function load(skipDefaultGroupSave=false){
   await ensureMetaSheet();
   const schemaStates=await Promise.all(['Bibliothèque','A TRIER'].map(ensureBookMetadataHeaders));
   await Promise.all(['Bibliothèque','A TRIER'].map(ensureCoverMetadataHeaders));
-  let [mainRows,triRows]=await Promise.all([readValues("'Bibliothèque'!A2:AL"),readValues("'A TRIER'!A2:AL")]);
+  await Promise.all(['Bibliothèque','A TRIER'].map(ensureIsbnMatchHeaders));
+  let [mainRows,triRows]=await Promise.all([readValues("'Bibliothèque'!A2:AO"),readValues("'A TRIER'!A2:AO")]);
   const legacyKeys=Object.keys(metaCache).filter(key=>key.startsWith('book:'));
   const needsMigration=legacyKeys.length||schemaStates.some(Boolean)||mainRows.some(row=>!txt(row[16]))||triRows.some(row=>!txt(row[16]));
   if(needsMigration){
@@ -422,9 +442,9 @@ async function load(skipDefaultGroupSave=false){
       const id=key.slice(5);
       if(!existingIds.has(id))customRows.push(legacyBookRow(stored,id));
     });
-    if(customRows.length)await appendValues("'Bibliothèque'!A:AL",customRows);
+    if(customRows.length)await appendValues("'Bibliothèque'!A:AO",customRows);
     await clearLegacyBookMetadata();
-    [mainRows,triRows]=await Promise.all([readValues("'Bibliothèque'!A2:AL"),readValues("'A TRIER'!A2:AL")]);
+    [mainRows,triRows]=await Promise.all([readValues("'Bibliothèque'!A2:AO"),readValues("'A TRIER'!A2:AO")]);
     oldMetaSchemas['Bibliothèque']=false;oldMetaSchemas['A TRIER']=false;
   }
   const savedGroups=parseJson(metaCache['__groups'],null);
@@ -449,14 +469,14 @@ async function persistBook(book){
     const row=Number(book.rowNumber);
     await updateValuesBatch([
       {range:"'"+sheetName+"'!A"+row+":D"+row,values:[rowBasic]},
-      {range:"'"+sheetName+"'!Q"+row+":AL"+row,values:[metadata]}
+      {range:"'"+sheetName+"'!Q"+row+":AO"+row,values:[metadata]}
     ]);
     book.sourceAuthor=book.author||'';book.sourceTitle=book.title||'';book.sourceIsbn=book.isbn||'';
   }else{
-    const fullRow=Array(38).fill('');
+    const fullRow=Array(41).fill('');
     rowBasic.forEach((value,i)=>{fullRow[i]=value;});
     metadata.forEach((value,i)=>{fullRow[16+i]=value;});
-    const result=await appendValues("'Bibliothèque'!A:AL",[fullRow]);
+    const result=await appendValues("'Bibliothèque'!A:AO",[fullRow]);
     const range=result.updates?.updatedRange||'',match=range.match(/!A(\d+)/);
     book.rowNumber=match?Number(match[1]):null;
     book.sourceSheet='Bibliothèque';book.sourceAuthor=book.author||'';book.sourceTitle=book.title||'';
@@ -854,7 +874,7 @@ async function persistMetadataBooksInBatches(targetBooks,statusElement,chunkSize
   for(let i=0;i<rows.length;i+=chunkSize){
     const batch=rows.slice(i,i+chunkSize),data=batch.flatMap(book=>{
       const sheet=book.sourceSheet==='A TRIER'?'A TRIER':'Bibliothèque',row=Number(book.rowNumber);
-      const writes=[{range:"'"+sheet+"'!Q"+row+":AL"+row,values:[buildBookOverrideRow(book,book.id)]}];
+      const writes=[{range:"'"+sheet+"'!Q"+row+":AO"+row,values:[buildBookOverrideRow(book,book.id)]}];
       if(updateSourceGenre)writes.unshift({range:"'"+sheet+"'!D"+row,values:[[book.genre||'']]});
       return writes;
     });
