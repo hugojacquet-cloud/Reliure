@@ -966,7 +966,7 @@ function renderMaintenance(){
   const connected=!!accessToken&&books.length>0,analyze=document.getElementById('analyze-genres'),start=document.getElementById('cover-scan-start');
   if(analyze)analyze.disabled=!connected||coverScanRunning;
   if(start&&!coverScanRunning)start.disabled=!connected;
-  renderGenreCleanup();renderCoverScanProgress();
+  renderGenreCleanup();renderCoverScanProgress();renderIsbnMatchProgress();renderIsbnMatchSummary();renderIsbnMatchResults();
 }
 async function fetchJsonWithTimeout(url,timeoutMs=7000){
   const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),timeoutMs);
@@ -1503,6 +1503,10 @@ document.getElementById('cover-scan-start').onclick=runGlobalCoverScan;
 document.getElementById('cover-scan-pause').onclick=()=>{if(coverScanRunning){coverScanPaused=!coverScanPaused;renderCoverScanProgress();}};
 document.getElementById('cover-scan-stop').onclick=()=>{if(coverScanRunning){coverScanStopRequested=true;coverScanPaused=false;document.getElementById('cover-scan-status').textContent='Arrêt demandé. Enregistrement du livre en cours…';}};
 document.getElementById('cover-scan-retry').onchange=renderMaintenance;
+document.getElementById('isbn-match-start').onclick=runIsbnMatchScan;
+document.getElementById('isbn-match-pause').onclick=()=>{if(isbnMatchRunning){isbnMatchPaused=!isbnMatchPaused;renderIsbnMatchProgress();}};
+document.getElementById('isbn-match-stop').onclick=()=>{if(isbnMatchRunning){isbnMatchStopRequested=true;isbnMatchPaused=false;document.getElementById('isbn-match-status').textContent='Arrêt demandé. Enregistrement du livre en cours…';}};
+document.getElementById('isbn-match-retry').onchange=renderIsbnMatchSummary;
 document.getElementById('maintenance-retry-save').onclick=retryMaintenanceSave;
 document.getElementById('book-isbn').addEventListener('input',e=>{e.target.dataset.publisher='';});
 document.getElementById('book-cover').addEventListener('input',e=>{e.target.dataset.source='Saisie manuelle';e.target.dataset.retrievedAt='';});
