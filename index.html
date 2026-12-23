@@ -58,6 +58,24 @@
 .sync-explainer{font-size:10px;line-height:1.55;color:#8a9088;background:#f4f4ee;border-radius:9px;padding:10px 11px}
 .scanner-video-wrap{background:#1f2925;border-radius:13px;overflow:hidden;min-height:180px;display:grid;place-items:center}.scanner-video-wrap video{width:100%;max-height:58vh;object-fit:cover}.scanner-message{font-size:11px;color:#7b847b;line-height:1.55;margin-top:10px}
 @media(max-width:700px){.top-actions{flex-wrap:wrap;justify-content:flex-end}.top-actions .connection-label{display:none}.isbn-actions{flex-wrap:wrap}.isbn-actions input{flex-basis:100%}.bulk-actions{bottom:8px}.bulk-actions select{max-width:100%;flex:1}.group-card .group-add-books{width:100%}}
+
+.isbn-match-panel{grid-column:1/-1}
+.isbn-match-results{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:15px}
+.isbn-match-book{border:1px solid #e8e9e2;border-radius:12px;padding:13px;background:#fffefa;min-width:0}
+.isbn-match-book-head{display:flex;justify-content:space-between;gap:12px;align-items:flex-start;margin-bottom:10px}
+.isbn-match-book-title{font-family:'Playfair Display',serif;font-size:15px;font-weight:600;line-height:1.25}
+.isbn-match-book-author{font-size:10px;color:#899188;margin-top:4px}
+.isbn-match-candidate{border-top:1px solid #eeeee7;padding:10px 0 0;margin-top:10px}
+.isbn-match-candidate strong{font-size:12px;line-height:1.35}
+.isbn-match-meta{font-size:10px;color:#7d857b;line-height:1.5;margin:5px 0 8px;overflow-wrap:anywhere}
+.isbn-match-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.isbn-match-actions button{font-size:10px;padding:8px 10px}
+.match-confidence{font-size:9px;font-weight:700;border-radius:20px;padding:5px 8px;white-space:nowrap;background:#f1f1ec;color:#6b756b}
+.match-confidence.high{background:#e8f0e9;color:#41644b}
+.match-confidence.medium{background:#f8f0df;color:#8b7134}
+.match-confidence.low{background:#f5e9e4;color:#99624e}
+.isbn-match-empty{grid-column:1/-1;border:1px dashed #dedfd7;border-radius:10px;padding:18px;text-align:center;color:#8a9088;font-size:11px}
+@media(max-width:850px){.isbn-match-results{grid-template-columns:1fr}}
 </style>
 </head>
 <body>
@@ -132,6 +150,24 @@
       <p class="maintenance-note">Scan global : Google Books → Open Library (recherche groupée de 20 ISBN) → BnF → Bayard (si l’éditeur correspond). Les livres sont traités par lots, avec sauvegarde régulière, délais maximum par source et reprise après interruption.</p>
     </div>
   </div>
+  
+  <div class="panel isbn-match-panel">
+    <h3>3. Retrouver les ISBN manquants</h3>
+    <p class="subtitle">Recherche par titre et auteur. Les correspondances restent des propositions : aucun ISBN ne sera ajouté sans ta validation.</p>
+    <div class="maintenance-summary" id="isbn-match-summary">Connecte-toi à Google Sheets pour compter les livres sans ISBN.</div>
+    <label class="maintenance-check"><input type="checkbox" id="isbn-match-retry"> Rechercher à nouveau les livres déjà analysés</label>
+    <div class="maintenance-actions">
+      <button class="primary-btn" id="isbn-match-start">Démarrer la recherche</button>
+      <button class="secondary-btn" id="isbn-match-pause" disabled>Pause</button>
+      <button class="danger-btn" id="isbn-match-stop" disabled>Arrêter</button>
+    </div>
+    <div class="scan-progress"><div class="scan-progress-fill" id="isbn-match-progress"></div></div>
+    <div class="maintenance-status" id="isbn-match-status">Recherche Google Books → Open Library → BnF. Progression et propositions enregistrées dans Google Sheets.</div>
+    <div class="scan-counts" id="isbn-match-counts"></div>
+    <div class="isbn-match-results" id="isbn-match-results"></div>
+    <p class="maintenance-note">Open Library est interrogé à raison d'une recherche par seconde. Garde Reliure ouverte pendant le traitement. Les résultats déjà enregistrés restent disponibles après une interruption.</p>
+  </div>
+
   <div class="panel maintenance-save-panel"><div><strong>Enregistrements en attente</strong><div class="subtitle" id="maintenance-save-status">Aucune modification en attente.</div></div><button class="secondary-btn" id="maintenance-retry-save" hidden>Réessayer l’enregistrement</button></div>
 </section>
   <section class="page" id="page-empty"></section>
