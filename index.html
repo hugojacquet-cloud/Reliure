@@ -1087,7 +1087,7 @@ async function runGlobalCoverScan(){
         let result=google.cover?{url:google.cover,source:'Google Books'}:null;
         if(!result){
           const openCandidate=openLibraryCovers.get(book.id);
-          if(openCandidate&&await imageUrlAvailable(openCandidate.url,1800))result=openCandidate;
+          if(openCandidate?.url&&await imageUrlAvailable(openCandidate.url,1800))result=openCandidate;
         }
         const openCandidate=openLibraryCovers.get(book.id);
         const publisher=google.publisher||openCandidate?.publisher||'';
