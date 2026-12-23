@@ -1009,7 +1009,7 @@ async function mapCoverBatch(items,worker,concurrency=3){
   await Promise.all(workers);return results;
 }
 async function findPublisherCover(isbn13,publisher){
-  const name=String(publisher||'').normalize('NFD').replace(/[\\u0300-\\u036f]/g,'').toLowerCase();
+  const name=String(publisher||'').toLowerCase();
   const candidates=[];
   // Bayard : URL de couverture officielle indexée par ISBN.
   if(name.includes('bayard')||/^9782227/.test(isbn13)){
@@ -1085,11 +1085,8 @@ async function runGlobalCoverScan(){
         const google=googleResults[index]||{cover:'',publisher:'',error:''};
         const errors=[];if(google.error)errors.push(google.error);if(openLibraryError&&!google.cover)errors.push(openLibraryError);
         let result=google.cover?{url:google.cover,source:'Google Books'}:null;
-        if(!result){
-          const openCandidate=openLibraryCovers.get(book.id);
-          if(openCandidate?.url&&await imageUrlAvailable(openCandidate.url,1800))result=openCandidate;
-        }
         const openCandidate=openLibraryCovers.get(book.id);
+        if(!result&&openCandidate?.url&&await imageUrlAvailable(openCandidate.url,1800))result=openCandidate;
         const publisher=google.publisher||openCandidate?.publisher||'';
         if(!result&&isbn13){
           if(status)status.textContent='Livre '+(coverScanStats.processed+1)+'/'+coverScanStats.total+' — éditeur : '+(book.title||raw);
