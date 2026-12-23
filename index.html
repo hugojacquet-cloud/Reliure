@@ -237,8 +237,8 @@ function truthySheetValue(value){return ['TRUE','1','YES','OUI'].includes(txt(va
 function buildBookOverrideRow(book,id){
   const genreSource=book.genreSource||(book.genres||[]).join(', ')||book.genre||'';
   const isbn=cleanIsbn(book.isbn||book.isbn13||book.isbn10||'');
-  const isbn10=book.isbn10||(/^\\d{9}[\\dX]$/.test(isbn)?isbn:'');
-  const isbn13=book.isbn13||(/^\\d{13}$/.test(isbn)?isbn:'');
+  const isbn10=book.isbn10||(/^\d{9}[\dX]$/.test(isbn)?isbn:'');
+  const isbn13=book.isbn13||(/^\d{13}$/.test(isbn)?isbn:'');
   return [
     id,book.title||'',book.author||'',book.format||'Physique',book.genre||'',book.year||'',genreSource,
     isbn,isbn10,isbn13,book.cover||'',book.status||'unclassified',book.rating||'',
@@ -396,7 +396,7 @@ async function persistBook(book){
     rowBasic.forEach((value,i)=>{fullRow[i]=value;});
     metadata.forEach((value,i)=>{fullRow[16+i]=value;});
     const result=await appendValues("'Bibliothèque'!A:AH",[fullRow]);
-    const range=result.updates?.updatedRange||'',match=range.match(/!A(\\d+)/);
+    const range=result.updates?.updatedRange||'',match=range.match(/!A(\d+)/);
     book.rowNumber=match?Number(match[1]):null;
     book.sourceSheet='Bibliothèque';book.sourceAuthor=book.author||'';book.sourceTitle=book.title||'';
     book.sourceIsbn=book.isbn||'';book.custom=false;
