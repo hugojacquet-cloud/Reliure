@@ -63,7 +63,7 @@
 <body>
 <div class="app">
 <aside class="sidebar" id="sidebar">
-  <div class="brand"><div class="brand-mark">R</div><div><div class="brand-name">Reliure</div><div class="brand-sub">Bibliothèque personnelle</div><div class="brand-version">Version 1.1.0 · 23/12/2026</div></div></div>
+  <div class="brand"><div class="brand-mark">R</div><div><div class="brand-name">Reliure</div><div class="brand-sub">Bibliothèque personnelle</div><div class="brand-version">Version 1.1.1 · 23/12/2026</div></div></div>
   <div class="nav-label">Ma collection</div>
   <button class="nav-item active" data-page="library"><span class="nav-icon">▤</span> Tous les livres <span class="nav-count" id="side-total">0</span></button>
   <button class="nav-item" data-page="reading"><span class="nav-icon">◷</span> En cours de lecture <span class="nav-count" id="side-reading">0</span></button>
@@ -145,7 +145,7 @@ const CONFIG={
 const palette=[['#31594d','#83a28a'],['#9b5948','#d6a17f'],['#343f61','#8b9ab2'],['#82704c','#c7b27c'],['#514a68','#a19ab8'],['#435f72','#9bb6bd'],['#6d454e','#bd8990'],['#555d42','#a2a979']];
 let books=[],groups=[],quick='all',page='library',view='grid',activeGroup=null,editingBook=null,editingGroup=null,toastTimer,currentPage=1;
 const pageSize=60;
-let accessToken=null,accessTokenExpiresAt=0,metaSheetReady=false,metaRows={},metaCache={},sheetIdsByTitle={},dirtyBooks=new Set(),deletedBooks=new Map(),groupsDirty=false,savePromise=Promise.resolve();
+let accessToken=null,accessTokenExpiresAt=0,metaSheetReady=false,metaRows={},metaCache={},sheetIdsByTitle={},sheetColumnCounts={},dirtyBooks=new Set(),deletedBooks=new Map(),groupsDirty=false,savePromise=Promise.resolve();
 const BOOK_META_HEADERS=['ID Reliure','Titre Reliure','Auteur Reliure','Format Reliure','Genre Reliure','Année Reliure','Genres Reliure','ISBN Reliure','ISBN-10 Reliure','ISBN-13 Reliure','Couverture Reliure','Statut Reliure','Note Reliure','Favori Reliure','Groupes Reliure','Notes Reliure','Date acquisition','Pages'];
 const LEGACY_BOOK_META_HEADERS=['ID Reliure','Statut Reliure','Note Reliure','Favori Reliure','Groupes Reliure','Notes Reliure','Date acquisition','Pages'];
 const COVER_META_HEADERS=['Source couverture','Date récupération couverture'];
@@ -189,9 +189,9 @@ function mapSourceRows(rows,sheetName){
 function serializableBook(b){return {title:b.title||'',author:b.author||'',isbn:b.isbn||'',isbn10:b.isbn10||'',isbn13:b.isbn13||'',genre:b.genre||'',genres:b.genres||[],genreSource:b.genreSource||'',format:b.format||'',year:b.year||'',pages:b.pages||'',status:b.status||'unclassified',rating:b.rating||'',favorite:!!b.favorite,groups:b.groups||[],notes:b.notes||'',acquired:b.acquired||'',cover:b.cover||'',custom:!!b.custom,added:b.added||Date.now()};}
 
 async function ensureMetaSheet(){
-  const info=await googleApi('spreadsheets/'+CONFIG.SPREADSHEET_ID+'?fields=sheets.properties(sheetId,title)');
-  sheetIdsByTitle={};
-  (info.sheets||[]).forEach(s=>{const p=s.properties||{};if(p.title)sheetIdsByTitle[p.title]=p.sheetId;});
+  const info=await googleApi('spreadsheets/'+CONFIG.SPREADSHEET_ID+'?fields=sheets.properties(sheetId,title,gridProperties.columnCount)');
+  sheetIdsByTitle={};sheetColumnCounts={};
+  (info.sheets||[]).forEach(s=>{const p=s.properties||{};if(p.title){sheetIdsByTitle[p.title]=p.sheetId;sheetColumnCounts[p.title]=Number(p.gridProperties?.columnCount)||0;}});
   const sheets=Object.keys(sheetIdsByTitle);
   if(!sheets.includes(CONFIG.META_SHEET)){
     await googleApi('spreadsheets/'+CONFIG.SPREADSHEET_ID+':batchUpdate',{method:'POST',body:JSON.stringify({requests:[{addSheet:{properties:{title:CONFIG.META_SHEET,gridProperties:{rowCount:1000,columnCount:2}}}}]})});
@@ -235,6 +235,11 @@ async function ensureBookMetadataHeaders(sheetName){
   throw new Error('Les colonnes Q à AH de « '+sheetName+' » contiennent des en-têtes différents de ceux attendus. Aucune donnée n’a été écrasée.');
 }
 async function ensureCoverMetadataHeaders(sheetName){
+  const sheetId=sheetIdsByTitle[sheetName],columnCount=sheetColumnCounts[sheetName]||0;
+  if(sheetId!==undefined&&columnCount<36){
+    await googleApi('spreadsheets/'+CONFIG.SPREADSHEET_ID+':batchUpdate',{method:'POST',body:JSON.stringify({requests:[{updateSheetProperties:{properties:{sheetId,gridProperties:{columnCount:36}},fields:'gridProperties.columnCount'}}]})});
+    sheetColumnCounts[sheetName]=36;
+  }
   const current=await readValues("'"+sheetName+"'!AI1:AJ");
   const header=current[0]||[];
   if(!header.length||header.every(v=>!txt(v))){
@@ -592,7 +597,8 @@ function searchCoverWeb(){
   const isbn=cleanIsbn(document.getElementById('book-isbn').value);
   const title=document.getElementById('book-title').value.trim();
   const author=document.getElementById('book-author').value.trim();
-  const query=[isbn,title,author,'couverture éditeur'].filter(Boolean).join(' ');
+  const publisher=document.getElementById('book-isbn').dataset.publisher||'';
+  const query=[isbn,title,author,publisher,'couverture éditeur'].filter(Boolean).join(' ');
   if(!isbn&&!title){toast('Saisissez au moins un ISBN ou un titre.');return;}
   window.open('https://www.google.com/search?tbm=isch&q='+encodeURIComponent(query),'_blank','noopener,noreferrer');
 }
@@ -657,6 +663,7 @@ async function lookupIsbn(value){
     }
     data.cover=await firstAvailableCover(coverCandidates);
     document.getElementById('book-isbn').value=isbn;
+    document.getElementById('book-isbn').dataset.publisher=data.publisher||'';
     if(data.cover){
       const coverInput=document.getElementById('book-cover');
       coverInput.value=data.cover.url;
