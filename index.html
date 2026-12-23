@@ -759,14 +759,8 @@ async function lookupIsbn(value){
       {url:googleData?.cover,source:'Google Books'},
       {url:openData?.cover,source:'Open Library'}
     ];
-    // BnF's official cover API accepts an EAN and allows reuse with source/date attribution.
-    const ean=isbn.length===13?isbn:isbn10To13(isbn);
-    if(ean){
-      coverCandidates.push({
-        url:'https://openapi.bnf.fr/couverture/image/image/recupererImage?EAN='+encodeURIComponent(ean)+'&couverture=1&taille=originale&largeur=600&hauteur=900',
-        source:'Bibliothèque nationale de France (BnF)'
-      });
-    }
+    // La route de couverture BnF renvoie une erreur serveur (identifiant interne vide).
+    // On conserve la recherche de notices BnF, mais pas cette URL d'image défaillante.
     const publisher=(data.publisher||'').toLowerCase();
     // Bayard exposes its official cover image under a stable ISBN-based path.
     // The 978-2-227 prefix identifies the Bayard editions used by this fallback.
@@ -1013,10 +1007,6 @@ async function mapCoverBatch(items,worker,concurrency=3){
   });
   await Promise.all(workers);return results;
 }
-async function findBnFCover(isbn13){
-  const url='https://openapi.bnf.fr/couverture/image/image/recupererImage?EAN='+encodeURIComponent(isbn13)+'&couverture=1&taille=originale&largeur=600&hauteur=900';
-  return await imageUrlAvailable(url,1800)?{url,source:'Bibliothèque nationale de France (BnF)'}:null;
-}
 async function findBayardCover(isbn13,publisher){
   if(!String(publisher||'').toLowerCase().includes('bayard')&&!/^9782227/.test(isbn13))return null;
   const url='https://imagine.bayard.io/unsafe/560x0/bayard-static/edition/couvertures/'+isbn13+'/'+isbn13+'.jpg';
@@ -1073,10 +1063,6 @@ async function runGlobalCoverScan(){
         if(!result){
           const openCandidate=openLibraryCovers.get(book.id);
           if(openCandidate&&await imageUrlAvailable(openCandidate.url,1800))result=openCandidate;
-        }
-        if(!result&&isbn13){
-          if(status)status.textContent='Livre '+(coverScanStats.processed+1)+'/'+coverScanStats.total+' — BnF : '+(book.title||raw);
-          try{result=await findBnFCover(isbn13);}catch(err){errors.push('BnF : '+(err.message||'erreur réseau'));}
         }
         if(!result&&isbn13){
           if(status)status.textContent='Livre '+(coverScanStats.processed+1)+'/'+coverScanStats.total+' — Bayard : '+(book.title||raw);
@@ -1239,8 +1225,7 @@ async function searchBnfMatches(book){
     }
     const isbn=bestIsbnIdentifier(isbns);
     if(!isbn)continue;
-    const ean=isbn.length===13?isbn:isbn10To13(isbn);
-    const cover=ean?'https://openapi.bnf.fr/couverture/image/image/recupererImage?EAN='+encodeURIComponent(ean)+'&couverture=1&taille=originale&largeur=600&hauteur=900':'';
+    const cover=''; // Les notices BnF servent à identifier l'ISBN, pas à fournir une URL de couverture.
     const candidate=buildIsbnCandidate(book,{
       isbn,title:titles[0]||'',author:authors,publisher:publishers[0]||'',year:dates[0]||'',
       cover,source:'BnF',sourceUrl:'https://catalogue.bnf.fr/rechercher.do?motRecherche='+encodeURIComponent(book.title)
