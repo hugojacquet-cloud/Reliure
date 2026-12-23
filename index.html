@@ -247,7 +247,7 @@ function buildBookOverrideRow(book,id){
 }
 async function migrateSourceMetadata(sheetName,rows){
   const prefix=sheetName==='Bibliothèque'?'bib-':'tri-';
-  const metadataRows=[],basicRows=[],deletions=[];
+  const metadataRows=[],basicWrites=[],deletions=[];
   rows.forEach((sourceRow,index)=>{
     const row=[...sourceRow];while(row.length<34)row.push('');
     const rowNumber=index+2,id=txt(row[16])||prefix+rowNumber;
@@ -281,12 +281,14 @@ async function migrateSourceMetadata(sheetName,rows){
       acquired:legacy?.acquired??oldAcquired??'',
       pages:legacy?.pages??oldPages??''
     };
-    basicRows.push([book.author,book.title,book.format,book.genre]);
+    if(legacy&&!legacy.deleted){
+      basicWrites.push({range:"'"+sheetName+"'!A"+rowNumber+":D"+rowNumber,values:[[book.author,book.title,book.format,book.genre]]});
+    }
     metadataRows.push(buildBookOverrideRow(book,id));
   });
   if(rows.length){
     await updateValuesBatch([
-      {range:"'"+sheetName+"'!A2:D"+(rows.length+1),values:basicRows},
+      ...basicWrites,
       {range:"'"+sheetName+"'!Q2:AH"+(rows.length+1),values:metadataRows},
       {range:"'"+sheetName+"'!Q1:AH1",values:[BOOK_META_HEADERS]}
     ]);
