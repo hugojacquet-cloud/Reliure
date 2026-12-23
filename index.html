@@ -9,7 +9,7 @@
 <meta name="apple-mobile-web-app-title" content="Reliure" />
 <link rel="manifest" href="./manifest.webmanifest" />
 <link rel="icon" href="./icon.svg" type="image/svg+xml" />
-<link rel="apple-touch-icon" href="./icon.svg" />
+<link rel="apple-touch-icon" href="./icon-192.png" />
 <title>Reliure — Ma bibliothèque</title>
 <style>
 @import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Playfair+Display:wght@500;600;700&display=swap');
@@ -292,9 +292,10 @@ async function lookupIsbn(value){
   const isbn=cleanIsbn(value||document.getElementById('book-isbn').value);if(!/^(?:\d{13}|\d{9}[\dX])$/.test(isbn)){toast('ISBN invalide : saisissez 10 ou 13 caractères.');return;}
   const btn=document.getElementById('lookup-isbn');if(btn){btn.disabled=true;btn.textContent='Recherche…';}
   try{
-    let data=null;
-    try{const g=await fetch('https://www.googleapis.com/books/v1/volumes?q=isbn:'+encodeURIComponent(isbn)+'&maxResults=1');if(g.ok){const j=await g.json();const v=j.items?.[0]?.volumeInfo;if(v)data={title:v.title||'',author:(v.authors||[]).join(', '),year:(v.publishedDate||'').slice(0,4),pages:v.pageCount||'',genre:(v.categories||[]).slice(0,3).join(', '),cover:(v.imageLinks?.thumbnail||v.imageLinks?.smallThumbnail||'').replace(/^http:/,'https:'),isbn};}}catch{}
-    if(!data?.title){try{const o=await fetch('https://openlibrary.org/api/books?bibkeys=ISBN:'+encodeURIComponent(isbn)+'&format=json&jscmd=data');if(o.ok){const j=await o.json(),v=j['ISBN:'+isbn];if(v)data={title:v.title||'',author:(v.authors||[]).map(a=>a.name).join(', '),year:(v.publish_date||'').match(/(?:18|19|20)\d{2}/)?.[0]||'',pages:v.number_of_pages||'',genre:(v.subjects||[]).slice(0,3).map(x=>typeof x==='string'?x:x.name).join(', '),cover:v.cover?.large||v.cover?.medium||v.cover?.small||'',isbn};}}catch{}}
+    let googleData=null,openData=null;
+    try{const g=await fetch('https://www.googleapis.com/books/v1/volumes?q=isbn:'+encodeURIComponent(isbn)+'&maxResults=1');if(g.ok){const j=await g.json();const v=j.items?.[0]?.volumeInfo;if(v)googleData={title:v.title||'',author:(v.authors||[]).join(', '),year:(v.publishedDate||'').slice(0,4),pages:v.pageCount||'',genre:(v.categories||[]).slice(0,3).join(', '),cover:(v.imageLinks?.thumbnail||v.imageLinks?.smallThumbnail||'').replace(/^http:/,'https:'),isbn};}}catch{}
+    try{const o=await fetch('https://openlibrary.org/api/books?bibkeys=ISBN:'+encodeURIComponent(isbn)+'&format=json&jscmd=data');if(o.ok){const j=await o.json(),v=j['ISBN:'+isbn];if(v)openData={title:v.title||'',author:(v.authors||[]).map(a=>a.name).join(', '),year:(v.publish_date||'').match(/(?:18|19|20)\d{2}/)?.[0]||'',pages:v.number_of_pages||'',genre:(v.subjects||[]).slice(0,3).map(x=>typeof x==='string'?x:x.name).join(', '),cover:v.cover?.large||v.cover?.medium||v.cover?.small||'',isbn};}}catch{}
+    const data={title:googleData?.title||openData?.title||'',author:googleData?.author||openData?.author||'',year:googleData?.year||openData?.year||'',pages:googleData?.pages||openData?.pages||'',genre:googleData?.genre||openData?.genre||'',cover:googleData?.cover||openData?.cover||'',isbn};
     document.getElementById('book-isbn').value=isbn;
     if(!data?.title){toast('ISBN reconnu, mais aucune fiche trouvée. Complétez les informations manuellement.');return;}
     for(const [field,key] of [['title','title'],['author','author'],['year','year'],['pages','pages'],['genre','genre']]){const el=document.getElementById('book-'+field);if(el&&data[key]&&!el.value)el.value=data[key];}
