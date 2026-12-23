@@ -165,7 +165,7 @@
     <div class="maintenance-status" id="isbn-match-status">Recherche Google Books → Open Library → BnF. Progression et propositions enregistrées dans Google Sheets.</div>
     <div class="scan-counts" id="isbn-match-counts"></div>
     <div class="isbn-match-results" id="isbn-match-results"></div>
-    <p class="maintenance-note">Open Library est interrogé à raison d'une recherche par seconde. Garde Reliure ouverte pendant le traitement. Les résultats déjà enregistrés restent disponibles après une interruption.</p>
+    <p class="maintenance-note">Les scores mesurent la similarité du titre et de l'auteur : ce ne sont pas des probabilités. Open Library est interrogé uniquement lorsque Google Books ne fournit pas de correspondance très forte, avec un délai entre les recherches. Garde Reliure ouverte pendant le traitement.</p>
   </div>
 
   <div class="panel maintenance-save-panel"><div><strong>Enregistrements en attente</strong><div class="subtitle" id="maintenance-save-status">Aucune modification en attente.</div></div><button class="secondary-btn" id="maintenance-retry-save" hidden>Réessayer l’enregistrement</button></div>
@@ -966,6 +966,7 @@ function renderMaintenance(){
   const connected=!!accessToken&&books.length>0,analyze=document.getElementById('analyze-genres'),start=document.getElementById('cover-scan-start');
   if(analyze)analyze.disabled=!connected||coverScanRunning;
   if(start&&!coverScanRunning)start.disabled=!connected;
+  const isbnStart=document.getElementById('isbn-match-start');if(isbnStart&&!isbnMatchRunning)isbnStart.disabled=!connected;
   renderGenreCleanup();renderCoverScanProgress();renderIsbnMatchProgress();renderIsbnMatchSummary();renderIsbnMatchResults();
 }
 async function fetchJsonWithTimeout(url,timeoutMs=7000){
@@ -1266,11 +1267,13 @@ async function findIsbnMatchesForBook(book){
   const candidates=[],errors=[];
   try{candidates.push(...await searchGoogleBookMatches(book));}
   catch(err){errors.push('Google Books : '+(err.message||'erreur'));}
-  // Respecte la limite publique d'une requête Open Library par seconde.
-  await sleep(1100);
-  try{candidates.push(...await searchOpenLibraryMatches(book));}
-  catch(err){errors.push('Open Library : '+(err.message||'erreur'));}
   let best=mergeIsbnCandidates(candidates);
+  // Open Library n'est appelé que si Google Books ne fournit pas de correspondance très forte.
+  if(!best.length||best[0].score<92){
+    try{candidates.push(...await searchOpenLibraryMatches(book));}
+    catch(err){errors.push('Open Library : '+(err.message||'erreur'));}
+    best=mergeIsbnCandidates(candidates);
+  }
   if(!best.length||best[0].score<90){
     try{candidates.push(...await searchBnfMatches(book));best=mergeIsbnCandidates(candidates);}
     catch(err){errors.push('BnF : '+(err.message||'erreur'));}
@@ -1281,7 +1284,7 @@ function isbnMatchQueue(retry=false){
   return books.filter(book=>{
     if(isbnChecksumValid(book.isbn||book.isbn13||book.isbn10))return false;
     if(!txt(book.title)||!txt(book.author))return false;
-    return retry||!book.isbnSearchAt;
+    return retry||!book.isbnSearchAt||String(book.isbnSearchResult||'').startsWith('erreur');
   });
 }
 function renderIsbnMatchProgress(){
@@ -1306,7 +1309,7 @@ function renderIsbnMatchResults(){
       const meta=[candidate.isbn,candidate.publisher,candidate.year,candidate.language,candidate.source].filter(Boolean).join(' · ');
       const sourceLink=candidate.sourceUrl?'<a href="'+esc(candidate.sourceUrl)+'" target="_blank" rel="noopener noreferrer">Notice source</a>':'';
       const coverLink=candidate.cover?'<a href="'+esc(candidate.cover)+'" target="_blank" rel="noopener noreferrer">Couverture</a>':'';
-      return '<div class="isbn-match-candidate"><div class="isbn-match-book-head"><strong>'+esc(candidate.title||'Titre non renseigné')+'</strong><span class="match-confidence '+confidence+'">'+(Number(candidate.score)||0)+' %</span></div><div class="isbn-match-meta">'+esc(candidate.author||'Auteur non renseigné')+'<br>'+esc(meta)+'</div><div class="isbn-match-actions">'+sourceLink+coverLink+'<button class="primary-btn" data-accept-isbn="'+esc(book.id)+'" data-candidate-index="'+index+'">Valider cet ISBN</button></div></div>';
+      return '<div class="isbn-match-candidate"><div class="isbn-match-book-head"><strong>'+esc(candidate.title||'Titre non renseigné')+'</strong><span class="match-confidence '+confidence+'">'+(Number(candidate.score)||0)+' / 100</span></div><div class="isbn-match-meta">'+esc(candidate.author||'Auteur non renseigné')+'<br>'+esc(meta)+'</div><div class="isbn-match-actions">'+sourceLink+coverLink+'<button class="primary-btn" data-accept-isbn="'+esc(book.id)+'" data-candidate-index="'+index+'">Valider cet ISBN</button></div></div>';
     }).join('');
     return '<article class="isbn-match-book"><div class="isbn-match-book-head"><div><div class="isbn-match-book-title">'+esc(book.title)+'</div><div class="isbn-match-book-author">'+esc(book.author)+'</div></div><span class="match-confidence">'+book.isbnSuggestions.length+' proposition(s)</span></div>'+candidates+'</article>';
   }).join('')+(withSuggestions.length>visible.length?'<div class="isbn-match-empty">40 livres affichés sur '+withSuggestions.length+'. Valide les propositions affichées pour afficher les suivantes.</div>':'');
@@ -1368,7 +1371,7 @@ async function runIsbnMatchScan(){
       if(result.candidates.length){
         book.isbnSearchResult='propositions';isbnMatchStats.proposed++;
         if(result.candidates[0].score>=90)isbnMatchStats.high++;
-      }else if(result.errors.length===3){
+      }else if(result.errors.length){
         book.isbnSearchResult='erreur : '+result.errors.join(' ; ').slice(0,450);isbnMatchStats.errors++;
       }else{
         book.isbnSearchResult='introuvable';isbnMatchStats.missing++;
