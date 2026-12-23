@@ -146,7 +146,9 @@ const palette=[['#31594d','#83a28a'],['#9b5948','#d6a17f'],['#343f61','#8b9ab2']
 let books=[],groups=[],quick='all',page='library',view='grid',activeGroup=null,editingBook=null,editingGroup=null,toastTimer,currentPage=1;
 const pageSize=60;
 let accessToken=null,accessTokenExpiresAt=0,metaSheetReady=false,metaRows={},metaCache={},sheetIdsByTitle={},dirtyBooks=new Set(),deletedBooks=new Map(),groupsDirty=false,savePromise=Promise.resolve();
-const BOOK_META_HEADERS=['ID Reliure','Statut Reliure','Note Reliure','Favori Reliure','Groupes Reliure','Notes Reliure','Date acquisition','Pages'];
+const BOOK_META_HEADERS=['ID Reliure','Titre Reliure','Auteur Reliure','Format Reliure','Genre Reliure','Année Reliure','Genres Reliure','ISBN Reliure','ISBN-10 Reliure','ISBN-13 Reliure','Couverture Reliure','Statut Reliure','Note Reliure','Favori Reliure','Groupes Reliure','Notes Reliure','Date acquisition','Pages'];
+const LEGACY_BOOK_META_HEADERS=['ID Reliure','Statut Reliure','Note Reliure','Favori Reliure','Groupes Reliure','Notes Reliure','Date acquisition','Pages'];
+let oldMetaSchema=false;
 let selectionMode=false,selectedBookIds=new Set(),pendingGroupTarget='',addSelectionToNewGroup=false,barcodeStream=null,barcodeFrame=null,barcodeDetector=null,deferredInstallPrompt=null;
 const DEFAULT_GROUPS=[{id:'g-tri',name:'À trier',icon:'⌕',color:'#b59a58',description:'Entrées de l’onglet « A TRIER » du classeur.'}];
 function setConnectionLabel(label,connected=false){const el=document.getElementById('connection-label'),btn=document.getElementById('connect-btn');if(el)el.textContent=label;if(btn)btn.textContent=connected?'Déconnexion':'Connexion Google';}
@@ -160,23 +162,26 @@ function txt(value){return value===undefined||value===null?'':String(value).trim
 function mapSourceRows(rows,sheetName){
   const prefix=sheetName==='Bibliothèque'?'bib-':'tri-';
   return rows.map((row,i)=>{
-    const r=[...row];while(r.length<24)r.push('');
-    const rowNumber=i+2;
-    const sourceAuthor=txt(r[0]),sourceTitle=txt(r[1]),author=txt(r[4])||sourceAuthor,title=txt(r[5])||sourceTitle;
+    const r=[...row];while(r.length<34)r.push('');
+    const rowNumber=i+2,sourceAuthor=txt(r[0]),sourceTitle=txt(r[1]);
+    const author=txt(r[18])||txt(r[4])||sourceAuthor,title=txt(r[17])||txt(r[5])||sourceTitle;
     if(!author&&!title)return null;
-    const genreSource=txt(r[7]),genreParts=genreSource.split(/[,;]/).map(x=>x.trim()).filter(Boolean),genre=txt(r[3])||genreParts[0]||'';
-    const isbn=txt(r[8])||txt(r[14])||txt(r[13]),isbn10=txt(r[13])||(isbn.length===10?isbn:''),isbn13=txt(r[14])||(isbn.length===13?isbn:'');
-    const cover=txt(r[15]),storedGroups=parseJson(txt(r[20]),null);
+    const genreSource=txt(r[22])||txt(r[7]),genreParts=genreSource.split(/[,;]/).map(x=>x.trim()).filter(Boolean);
+    const genre=txt(r[20])||txt(r[3])||genreParts[0]||'';
+    const isbn=txt(r[23])||txt(r[8])||txt(r[25])||txt(r[24]);
+    const isbn10=txt(r[24])||(isbn.length===10?isbn:'');
+    const isbn13=txt(r[25])||(isbn.length===13?isbn:'');
+    const cover=txt(r[26])||txt(r[15]);
+    const storedGroups=parseJson(txt(r[30]),null);
     const groups=Array.isArray(storedGroups)?storedGroups:(sheetName==='A TRIER'?['g-tri']:[]);
     return {
       id:txt(r[16])||prefix+rowNumber,rowNumber,sourceSheet:sheetName,
       title,author,sourceAuthor,sourceTitle,genre,genres:genreParts.length?genreParts:(genre?[genre]:[]),
-      genreSource,format:txt(r[2]).toUpperCase(),year:Number(txt(r[6]))||'',pages:Number(txt(r[23]))||'',
-      status:txt(r[17])||'unclassified',rating:txt(r[18])?Number(txt(r[18]))||'':'',
+      genreSource,format:txt(r[19]||r[2]).toUpperCase(),year:Number(txt(r[21])||txt(r[6]))||'',
+      pages:Number(txt(r[33]))||'',status:txt(r[27])||'unclassified',
+      rating:txt(r[28])?Number(txt(r[28]))||'':'',
       isbn,isbn10,isbn13,sourceIsbn:isbn,cover:/^https?:\/\//i.test(cover)?cover:'',
-      favorite:['TRUE','1','YES','OUI'].includes(txt(r[19]).toUpperCase()),
-      groups,notes:txt(r[21]),acquired:txt(r[22]),custom:false,
-      added:rowNumber
+      favorite:truthySheetValue(r[29]),groups,notes:txt(r[31]),acquired:txt(r[32]),custom:false,added:rowNumber
     };
   }).filter(Boolean);
 }
@@ -214,56 +219,87 @@ async function clearValues(range){
   return googleApi(valuesPath(range)+':clear',{method:'POST',body:'{}'});
 }
 async function ensureBookMetadataHeaders(sheetName){
-  const current=await readValues("'"+sheetName+"'!Q1:X1");
+  const current=await readValues("'"+sheetName+"'!Q1:AH1");
   const header=current[0]||[];
   if(!header.length||header.every(v=>!txt(v))){
-    await updateValues("'"+sheetName+"'!Q1:X1",[BOOK_META_HEADERS]);
-    return;
+    await updateValues("'"+sheetName+"'!Q1:AH1",[BOOK_META_HEADERS]);
+    oldMetaSchema=false;return false;
   }
-  if(BOOK_META_HEADERS.some((value,i)=>txt(header[i])!==value)){
-    throw new Error('Les colonnes Q à X de « '+sheetName+' » sont déjà utilisées. Je n’écrirai rien dedans pour éviter d’écraser des données.');
+  if(BOOK_META_HEADERS.every((value,i)=>txt(header[i])===value)){
+    oldMetaSchema=false;return false;
   }
+  if(LEGACY_BOOK_META_HEADERS.every((value,i)=>txt(header[i])===value)){
+    oldMetaSchema=true;return true;
+  }
+  throw new Error('Les colonnes Q à AH de « '+sheetName+' » contiennent des en-têtes différents de ceux attendus. Aucune donnée n’a été écrasée.');
 }
 function truthySheetValue(value){return ['TRUE','1','YES','OUI'].includes(txt(value).toUpperCase());}
+function buildBookOverrideRow(book,id){
+  const genreSource=book.genreSource||(book.genres||[]).join(', ')||book.genre||'';
+  const isbn=cleanIsbn(book.isbn||book.isbn13||book.isbn10||'');
+  const isbn10=book.isbn10||(/^\\d{9}[\\dX]$/.test(isbn)?isbn:'');
+  const isbn13=book.isbn13||(/^\\d{13}$/.test(isbn)?isbn:'');
+  return [
+    id,book.title||'',book.author||'',book.format||'Physique',book.genre||'',book.year||'',genreSource,
+    isbn,isbn10,isbn13,book.cover||'',book.status||'unclassified',book.rating||'',
+    book.favorite?'TRUE':'FALSE',JSON.stringify(book.groups||[]),book.notes||'',book.acquired||'',book.pages||''
+  ];
+}
 async function migrateSourceMetadata(sheetName,rows){
   const prefix=sheetName==='Bibliothèque'?'bib-':'tri-';
-  const metadataRows=[],deletions=[];
-  let needsWrite=false;
+  const metadataRows=[],basicRows=[],deletions=[];
   rows.forEach((sourceRow,index)=>{
-    const row=[...sourceRow];while(row.length<24)row.push('');
+    const row=[...sourceRow];while(row.length<34)row.push('');
     const rowNumber=index+2,id=txt(row[16])||prefix+rowNumber;
     const legacy=parseJson(metaCache['book:'+id],null);
     if(legacy?.deleted)deletions.push({id,rowNumber,sourceSheet:sheetName});
-    if(!txt(row[16])||legacy)needsWrite=true;
-    const status=txt(row[17])||legacy?.status||'unclassified';
-    const rating=row[18]!==undefined&&txt(row[18])!==''?row[18]:(legacy?.rating??'');
-    const favorite=row[19]!==undefined&&txt(row[19])!==''?truthySheetValue(row[19]):!!legacy?.favorite;
-    const groupsValue=txt(row[20]);
-    const groups=groupsValue?parseJson(groupsValue,legacy?.groups??(sheetName==='A TRIER'?['g-tri']:[])):(legacy?.groups??(sheetName==='A TRIER'?['g-tri']:[]));
-    const notes=row[21]!==undefined&&txt(row[21])!==''?row[21]:(legacy?.notes||'');
-    const acquired=row[22]!==undefined&&txt(row[22])!==''?row[22]:(legacy?.acquired||'');
-    const pages=row[23]!==undefined&&txt(row[23])!==''?row[23]:(legacy?.pages||'');
-    metadataRows.push([id,status,rating,favorite?'TRUE':'FALSE',JSON.stringify(Array.isArray(groups)?groups:[]),notes,acquired,pages]);
+    const oldSchema=oldMetaSchema;
+    const oldStatus=oldSchema?row[17]:'';
+    const oldRating=oldSchema?row[18]:'';
+    const oldFavorite=oldSchema?row[19]:'';
+    const oldGroups=oldSchema?row[20]:'';
+    const oldNotes=oldSchema?row[21]:'';
+    const oldAcquired=oldSchema?row[22]:'';
+    const oldPages=oldSchema?row[23]:'';
+    const fallbackIsbn=txt(row[8])||txt(row[14])||txt(row[13]);
+    const book={
+      title:legacy?.title??(txt(row[5])||txt(row[1])),
+      author:legacy?.author??(txt(row[4])||txt(row[0])),
+      format:legacy?.format??(txt(row[2])||'Physique'),
+      genre:legacy?.genre??txt(row[3]),
+      year:legacy?.year??txt(row[6]),
+      genreSource:legacy?.genreSource??txt(row[7]),
+      isbn:legacy?.isbn??fallbackIsbn,
+      isbn10:legacy?.isbn10??txt(row[13]),
+      isbn13:legacy?.isbn13??txt(row[14]),
+      cover:legacy?.cover??txt(row[15]),
+      status:legacy?.status??oldStatus??'unclassified',
+      rating:legacy?.rating??oldRating??'',
+      favorite:legacy?.favorite??truthySheetValue(oldFavorite),
+      groups:legacy?.groups??(txt(oldGroups)?parseJson(oldGroups,[]):(sheetName==='A TRIER'?['g-tri']:[])),
+      notes:legacy?.notes??oldNotes??'',
+      acquired:legacy?.acquired??oldAcquired??'',
+      pages:legacy?.pages??oldPages??''
+    };
+    basicRows.push([book.author,book.title,book.format,book.genre]);
+    metadataRows.push(buildBookOverrideRow(book,id));
   });
-  if(needsWrite&&metadataRows.length){
-    await updateValuesBatch([{range:"'"+sheetName+"'!Q2:X"+(rows.length+1),values:metadataRows}]);
+  if(rows.length){
+    await updateValuesBatch([
+      {range:"'"+sheetName+"'!A2:D"+(rows.length+1),values:basicRows},
+      {range:"'"+sheetName+"'!Q2:AH"+(rows.length+1),values:metadataRows},
+      {range:"'"+sheetName+"'!Q1:AH1",values:[BOOK_META_HEADERS]}
+    ]);
   }
   return deletions;
 }
 function legacyBookRow(book,id){
-  const row=Array(24).fill('');
-  const genreSource=book.genreSource||(book.genres||[]).join(', ')||book.genre||'';
-  const isbn=cleanIsbn(book.isbn||book.isbn13||book.isbn10||'');
-  const isbn10=book.isbn10||(/^\d{9}[\dX]$/.test(isbn)?isbn:'');
-  const isbn13=book.isbn13||(/^\d{13}$/.test(isbn)?isbn:'');
+  const row=Array(34).fill('');
   row[0]=book.author||'';row[1]=book.title||'';row[2]=book.format||'Physique';row[3]=book.genre||'';
-  row[4]=book.author||'';row[5]=book.title||'';row[6]=book.year||'';row[7]=genreSource;row[8]=isbn;
-  row[13]=isbn10;row[14]=isbn13;row[15]=book.cover||'';
-  row[16]=id;row[17]=book.status||'unclassified';row[18]=book.rating||'';
-  row[19]=book.favorite?'TRUE':'FALSE';row[20]=JSON.stringify(book.groups||[]);
-  row[21]=book.notes||'';row[22]=book.acquired||'';row[23]=book.pages||'';
+  buildBookOverrideRow(book,id).forEach((value,i)=>{row[16+i]=value;});
   return row;
 }
+
 async function deleteSourceRows(records){
   const valid=records.filter(book=>book&&book.id&&book.rowNumber&&book.sourceSheet&&sheetIdsByTitle[book.sourceSheet]);
   if(!valid.length)return;
@@ -302,10 +338,10 @@ async function load(skipDefaultGroupSave=false){
   if(!accessToken)return;
   setConnectionLabel('Connexion en cours…',false);
   await ensureMetaSheet();
-  await Promise.all(['Bibliothèque','A TRIER'].map(ensureBookMetadataHeaders));
-  let [mainRows,triRows]=await Promise.all([readValues("'Bibliothèque'!A2:X"),readValues("'A TRIER'!A2:X")]);
+  const schemaStates=await Promise.all(['Bibliothèque','A TRIER'].map(ensureBookMetadataHeaders));
+  let [mainRows,triRows]=await Promise.all([readValues("'Bibliothèque'!A2:AH"),readValues("'A TRIER'!A2:AH")]);
   const legacyKeys=Object.keys(metaCache).filter(key=>key.startsWith('book:'));
-  const needsMigration=legacyKeys.length||mainRows.some(row=>!txt(row[16]))||triRows.some(row=>!txt(row[16]));
+  const needsMigration=legacyKeys.length||schemaStates.some(Boolean)||mainRows.some(row=>!txt(row[16]))||triRows.some(row=>!txt(row[16]));
   if(needsMigration){
     const deletions=[
       ...await migrateSourceMetadata('Bibliothèque',mainRows),
@@ -323,9 +359,10 @@ async function load(skipDefaultGroupSave=false){
       const id=key.slice(5);
       if(!existingIds.has(id))customRows.push(legacyBookRow(stored,id));
     });
-    if(customRows.length)await appendValues("'Bibliothèque'!A:X",customRows);
+    if(customRows.length)await appendValues("'Bibliothèque'!A:AH",customRows);
     await clearLegacyBookMetadata();
-    [mainRows,triRows]=await Promise.all([readValues("'Bibliothèque'!A2:X"),readValues("'A TRIER'!A2:X")]);
+    [mainRows,triRows]=await Promise.all([readValues("'Bibliothèque'!A2:AH"),readValues("'A TRIER'!A2:AH")]);
+    oldMetaSchema=false;
   }
   const savedGroups=parseJson(metaCache['__groups'],null);
   groups=Array.isArray(savedGroups)?savedGroups:structuredClone(DEFAULT_GROUPS);
@@ -340,31 +377,30 @@ async function load(skipDefaultGroupSave=false){
   if(!metaCache['__groups']&&!skipDefaultGroupSave){groupsDirty=true;save();}
   toast('Bibliothèque synchronisée : '+books.length.toLocaleString('fr-FR')+' livres');
 }
+
 async function persistBook(book){
   const sheetName=book.sourceSheet==='A TRIER'?'A TRIER':'Bibliothèque';
-  const isbn=cleanIsbn(book.isbn||'');
-  const isbnChanged=!book.sourceIsbn||book.sourceIsbn!==isbn;
-  const isbn10=isbnChanged?(/^\d{9}[\dX]$/.test(isbn)?isbn:''):(book.isbn10||'');
-  const isbn13=isbnChanged?(/^\d{13}$/.test(isbn)?isbn:''):(book.isbn13||'');
-  const genreSource=book.genreSource||(book.genres||[]).join(', ')||book.genre||'';
-  const core=[book.author||'',book.title||'',book.format||'',book.genre||'',book.author||'',book.title||'',book.year||'',genreSource,isbn];
-  const rest=[isbn10,isbn13,book.cover||'',book.id,book.status||'unclassified',book.rating||'',book.favorite?'TRUE':'FALSE',JSON.stringify(book.groups||[]),book.notes||'',book.acquired||'',book.pages||''];
+  const rowBasic=[book.author||'',book.title||'',book.format||'',book.genre||''];
+  const metadata=buildBookOverrideRow(book,book.id);
   if(book.rowNumber&&book.sourceSheet!=='Reliure'&&!book.custom){
     const row=Number(book.rowNumber);
     await updateValuesBatch([
-      {range:"'"+sheetName+"'!A"+row+":I"+row,values:[core]},
-      {range:"'"+sheetName+"'!N"+row+":X"+row,values:[rest]}
+      {range:"'"+sheetName+"'!A"+row+":D"+row,values:[rowBasic]},
+      {range:"'"+sheetName+"'!Q"+row+":AH"+row,values:[metadata]}
     ]);
-    book.sourceAuthor=book.author||'';book.sourceTitle=book.title||'';book.sourceIsbn=isbn;book.isbn10=isbn10;book.isbn13=isbn13;
+    book.sourceAuthor=book.author||'';book.sourceTitle=book.title||'';book.sourceIsbn=book.isbn||'';
   }else{
-    const fullRow=core.concat(['','','',''],rest);
-    const result=await appendValues("'Bibliothèque'!A:X",[fullRow]);
-    const range=result.updates?.updatedRange||'',match=range.match(/!A(\d+)/);
+    const fullRow=Array(34).fill('');
+    rowBasic.forEach((value,i)=>{fullRow[i]=value;});
+    metadata.forEach((value,i)=>{fullRow[16+i]=value;});
+    const result=await appendValues("'Bibliothèque'!A:AH",[fullRow]);
+    const range=result.updates?.updatedRange||'',match=range.match(/!A(\\d+)/);
     book.rowNumber=match?Number(match[1]):null;
     book.sourceSheet='Bibliothèque';book.sourceAuthor=book.author||'';book.sourceTitle=book.title||'';
-    book.sourceIsbn=isbn;book.isbn10=isbn10;book.isbn13=isbn13;book.custom=false;
+    book.sourceIsbn=book.isbn||'';book.custom=false;
   }
 }
+
 function save(){
   if(!accessToken||!metaSheetReady)return;
   const ids=[...dirtyBooks],deletes=[...deletedBooks.values()],saveGroups=groupsDirty;
