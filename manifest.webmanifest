@@ -1,0 +1,23 @@
+{
+  "id": "./",
+  "name": "Reliure — Bibliothèque personnelle",
+  "short_name": "Reliure",
+  "description": "Gérez votre bibliothèque personnelle et vos groupes de livres.",
+  "lang": "fr-FR",
+  "start_url": "./?source=installed",
+  "scope": "./",
+  "display": "standalone",
+  "display_override": ["standalone", "minimal-ui"],
+  "orientation": "any",
+  "background_color": "#f6f5f0",
+  "theme_color": "#f6f5f0",
+  "categories": ["books", "productivity"],
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
