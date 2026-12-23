@@ -147,7 +147,7 @@
       <div class="scan-progress"><div class="scan-progress-fill" id="cover-scan-progress"></div></div>
       <div class="maintenance-status" id="cover-scan-status">Le scan reprendra les livres non traités après une interruption.</div>
       <div class="scan-counts" id="cover-scan-counts"></div>
-      <p class="maintenance-note">Scan global : Google Books → Open Library (recherche groupée de 20 ISBN) → BnF → Bayard (si l’éditeur correspond). Les livres sont traités par lots, avec sauvegarde régulière, délais maximum par source et reprise après interruption.</p>
+      <p class="maintenance-note">Scan global : Google Books → Open Library → couvertures éditeurs (Bayard, Flammarion, Flammarion Jeunesse selon l’ISBN et l’éditeur). Les livres sont traités par lots, avec sauvegarde régulière et reprise après interruption.</p>
     </div>
   </div>
   
@@ -993,7 +993,8 @@ async function openLibraryBatchLookup(batch){
   keyed.forEach(({book,isbn})=>{
     const edition=json['ISBN:'+isbn]||{};
     const cover=(edition.cover?.large||edition.cover?.medium||edition.cover?.small||edition.thumbnail_url||'').replace(/^http:/,'https:');
-    if(cover)results.set(book.id,{url:cover,source:'Open Library'});
+    const publisher=(edition.publishers||[]).map(item=>typeof item==='string'?item:(item?.name||'')).filter(Boolean).join(', ');
+    if(cover||publisher)results.set(book.id,{url:cover,source:'Open Library',publisher});
   });
   return results;
 }
@@ -1007,10 +1008,34 @@ async function mapCoverBatch(items,worker,concurrency=3){
   });
   await Promise.all(workers);return results;
 }
-async function findBayardCover(isbn13,publisher){
-  if(!String(publisher||'').toLowerCase().includes('bayard')&&!/^9782227/.test(isbn13))return null;
-  const url='https://imagine.bayard.io/unsafe/560x0/bayard-static/edition/couvertures/'+isbn13+'/'+isbn13+'.jpg';
-  return await imageUrlAvailable(url,1800)?{url,source:'Bayard'}:null;
+async function findPublisherCover(isbn13,publisher){
+  const name=String(publisher||'').normalize('NFD').replace(/[\\u0300-\\u036f]/g,'').toLowerCase();
+  const candidates=[];
+  // Bayard : URL de couverture officielle indexée par ISBN.
+  if(name.includes('bayard')||/^9782227/.test(isbn13)){
+    candidates.push({
+      url:'https://imagine.bayard.io/unsafe/560x0/bayard-static/edition/couvertures/'+isbn13+'/'+isbn13+'.jpg',
+      source:'Bayard'
+    });
+  }
+  // Flammarion et Flammarion Jeunesse : chemins observés sur leurs fiches éditeur.
+  const isFlammarion=name.includes('flammarion')||/^978208/.test(isbn13);
+  if(isFlammarion){
+    const jeunesse=name.includes('jeunesse');
+    if(jeunesse)candidates.push({
+      url:'https://www.flammarion-jeunesse.fr/media/cache/couverture_medium/flammarion_img/Couvertures/'+isbn13+'.jpg',
+      source:'Flammarion Jeunesse'
+    });
+    candidates.push({
+      url:'https://editions.flammarion.com/web/media/cache/couverture_medium/flammarion_img/Couvertures/'+isbn13+'.jpg',
+      source:'Flammarion'
+    });
+    if(!jeunesse)candidates.push({
+      url:'https://www.flammarion-jeunesse.fr/media/cache/couverture_medium/flammarion_img/Couvertures/'+isbn13+'.jpg',
+      source:'Flammarion Jeunesse'
+    });
+  }
+  return candidates.length?await firstAvailableCover(candidates):null;
 }
 async function runGlobalCoverScan(){
   if(coverScanRunning){if(coverScanPaused){coverScanPaused=false;renderCoverScanProgress();}return;}
@@ -1064,9 +1089,11 @@ async function runGlobalCoverScan(){
           const openCandidate=openLibraryCovers.get(book.id);
           if(openCandidate&&await imageUrlAvailable(openCandidate.url,1800))result=openCandidate;
         }
+        const openCandidate=openLibraryCovers.get(book.id);
+        const publisher=google.publisher||openCandidate?.publisher||'';
         if(!result&&isbn13){
-          if(status)status.textContent='Livre '+(coverScanStats.processed+1)+'/'+coverScanStats.total+' — Bayard : '+(book.title||raw);
-          try{result=await findBayardCover(isbn13,google.publisher);}catch(err){errors.push('Bayard : '+(err.message||'erreur réseau'));}
+          if(status)status.textContent='Livre '+(coverScanStats.processed+1)+'/'+coverScanStats.total+' — éditeur : '+(book.title||raw);
+          try{result=await findPublisherCover(isbn13,publisher);}catch(err){errors.push('Sources éditeurs : '+(err.message||'erreur réseau'));}
         }
         book.coverScanAt=localDateStamp();
         if(result){
