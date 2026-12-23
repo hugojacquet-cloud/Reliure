@@ -1117,6 +1117,285 @@ async function runGlobalCoverScan(){
   }
 }
 
+
+function matchText(value){
+  return String(value||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLocaleLowerCase('fr-FR')
+    .replace(/[’']/g,' ').replace(/[^a-z0-9]+/g,' ').trim().replace(/\s+/g,' ');
+}
+function matchSimilarity(a,b){
+  const x=matchText(a),y=matchText(b);
+  if(!x||!y)return 0;
+  if(x===y)return 1;
+  if(x.includes(y)||y.includes(x))return 0.92;
+  const ax=new Set(x.split(' ').filter(t=>t.length>1)),by=new Set(y.split(' ').filter(t=>t.length>1));
+  if(!ax.size||!by.size)return 0;
+  let common=0;ax.forEach(t=>{if(by.has(t))common++;});
+  return 2*common/(ax.size+by.size);
+}
+function isbnChecksumValid(value){
+  const isbn=cleanIsbn(value);
+  if(/^\d{13}$/.test(isbn)){
+    let sum=0;for(let i=0;i<13;i++)sum+=Number(isbn[i])*(i%2?3:1);
+    return sum%10===0;
+  }
+  if(/^\d{9}[\dX]$/.test(isbn)){
+    let sum=0;for(let i=0;i<10;i++)sum+=(isbn[i]==='X'?10:Number(isbn[i]))*(10-i);
+    return sum%11===0;
+  }
+  return false;
+}
+function bestIsbnIdentifier(values){
+  const list=(values||[]).map(cleanIsbn).filter(isbnChecksumValid);
+  return list.find(value=>value.length===13)||list[0]||'';
+}
+function candidateConfidence(score){return score>=90?'high':score>=74?'medium':'low';}
+function buildIsbnCandidate(book,data){
+  const isbn=bestIsbnIdentifier([data.isbn]);
+  if(!isbn)return null;
+  const title=String(data.title||'').trim();
+  const author=Array.isArray(data.author)?data.author.join(', '):String(data.author||'').trim();
+  const titleScore=matchSimilarity(book.title,title),authorScore=matchSimilarity(book.author,author);
+  const score=Math.round((titleScore*.68+authorScore*.32)*100);
+  if(titleScore<0.42||authorScore<0.24||score<52)return null;
+  return {
+    isbn,title,author,publisher:String(data.publisher||''),year:String(data.year||'').slice(0,4),
+    language:String(data.language||''),cover:String(data.cover||''),source:String(data.source||''),
+    sourceUrl:String(data.sourceUrl||''),score,confidence:candidateConfidence(score)
+  };
+}
+async function searchGoogleBookMatches(book){
+  const title=String(book.title||'').trim(),author=String(book.author||'').trim();
+  const query='intitle:"'+title.replace(/"/g,' ')+'" inauthor:"'+author.replace(/"/g,' ')+'"';
+  const url='https://www.googleapis.com/books/v1/volumes?q='+encodeURIComponent(query)+'&maxResults=10&printType=books';
+  const data=await fetchJsonWithTimeout(url,8000),out=[];
+  for(const item of data.items||[]){
+    const volume=item.volumeInfo||{},ids=volume.industryIdentifiers||[];
+    const chosen=ids.find(x=>x.type==='ISBN_13')||ids.find(x=>x.type==='ISBN_10');
+    if(!chosen)continue;
+    const candidate=buildIsbnCandidate(book,{
+      isbn:chosen.identifier,title:volume.title,author:volume.authors||[],publisher:volume.publisher,
+      year:volume.publishedDate,language:volume.language,
+      cover:(volume.imageLinks?.thumbnail||volume.imageLinks?.smallThumbnail||'').replace(/^http:/,'https:'),
+      source:'Google Books',sourceUrl:'https://books.google.com/books?id='+encodeURIComponent(item.id||'')
+    });
+    if(candidate)out.push(candidate);
+  }
+  return out;
+}
+async function searchOpenLibraryMatches(book){
+  const url=new URL('https://openlibrary.org/search.json');
+  url.searchParams.set('title',String(book.title||'').trim());
+  url.searchParams.set('author',String(book.author||'').trim());
+  url.searchParams.set('fields','key,title,author_name,isbn,publisher,language,first_publish_year,cover_i');
+  url.searchParams.set('limit','12');url.searchParams.set('lang','fr');
+  const data=await fetchJsonWithTimeout(url.toString(),10000),out=[];
+  for(const doc of data.docs||[]){
+    const isbn=bestIsbnIdentifier(doc.isbn||[]);
+    if(!isbn)continue;
+    const cover=doc.cover_i?'https://covers.openlibrary.org/b/id/'+encodeURIComponent(doc.cover_i)+'-L.jpg?default=false':'';
+    const candidate=buildIsbnCandidate(book,{
+      isbn,title:doc.title,author:doc.author_name||[],publisher:(doc.publisher||[]).slice(0,2).join(', '),
+      year:doc.first_publish_year,language:(doc.language||[]).join(', '),cover,
+      source:'Open Library',sourceUrl:doc.key?'https://openlibrary.org'+doc.key:''
+    });
+    if(candidate)out.push(candidate);
+  }
+  return out;
+}
+async function fetchTextWithTimeout(url,timeoutMs=10000){
+  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),timeoutMs);
+  try{
+    const response=await fetch(url,{headers:{Accept:'application/xml,text/xml;q=0.9'},signal:controller.signal});
+    if(!response.ok)throw new Error('HTTP '+response.status);
+    return await response.text();
+  }catch(err){
+    if(err?.name==='AbortError')throw new Error('délai dépassé après '+timeoutMs+' ms');
+    throw err;
+  }finally{clearTimeout(timer);}
+}
+function xmlValues(node,name){
+  return Array.from(node.getElementsByTagNameNS('*',name))
+    .map(el=>String(el.textContent||'').trim()).filter(Boolean);
+}
+async function searchBnfMatches(book){
+  const safe=value=>String(value||'').replace(/"/g,' ').replace(/\s+/g,' ').trim();
+  const query='(bib.title adj "'+safe(book.title)+'") and (bib.author all "'+safe(book.author)+'")';
+  const params=new URLSearchParams({
+    version:'1.2',operation:'searchRetrieve',query,recordSchema:'dublincore',
+    maximumRecords:'10',startRecord:'1'
+  });
+  const raw=await fetchTextWithTimeout('https://catalogue.bnf.fr/api/SRU?'+params.toString(),10000);
+  const xml=new DOMParser().parseFromString(raw,'application/xml');
+  if(xml.getElementsByTagName('parsererror').length)throw new Error('réponse XML illisible');
+  const records=Array.from(xml.getElementsByTagNameNS('*','record')),out=[];
+  for(const record of records){
+    const titles=xmlValues(record,'title'),authors=xmlValues(record,'creator');
+    const publishers=xmlValues(record,'publisher'),dates=xmlValues(record,'date'),identifiers=xmlValues(record,'identifier');
+    const isbns=[];
+    for(const identifier of identifiers){
+      const matches=identifier.match(/(?:97[89][0-9\s-]{10,18}|[0-9][0-9\s-]{8,14}[0-9Xx])/g)||[];
+      matches.forEach(value=>{const isbn=cleanIsbn(value);if(isbnChecksumValid(isbn))isbns.push(isbn);});
+    }
+    const isbn=bestIsbnIdentifier(isbns);
+    if(!isbn)continue;
+    const ean=isbn.length===13?isbn:isbn10To13(isbn);
+    const cover=ean?'https://openapi.bnf.fr/couverture/image/image/recupererImage?EAN='+encodeURIComponent(ean)+'&couverture=1&taille=originale&largeur=600&hauteur=900':'';
+    const candidate=buildIsbnCandidate(book,{
+      isbn,title:titles[0]||'',author:authors,publisher:publishers[0]||'',year:dates[0]||'',
+      cover,source:'BnF',sourceUrl:'https://catalogue.bnf.fr/rechercher.do?motRecherche='+encodeURIComponent(book.title)
+    });
+    if(candidate)out.push(candidate);
+  }
+  return out;
+}
+function mergeIsbnCandidates(candidates){
+  const byIsbn=new Map();
+  for(const candidate of candidates){
+    const old=byIsbn.get(candidate.isbn);
+    if(!old){byIsbn.set(candidate.isbn,{...candidate,sources:[candidate.source]});continue;}
+    old.sources=[...new Set([...(old.sources||[]),candidate.source])];
+    if(candidate.score>old.score){
+      const sources=old.sources;
+      byIsbn.set(candidate.isbn,{...candidate,sources});
+    }else if(!old.cover&&candidate.cover)old.cover=candidate.cover;
+  }
+  return [...byIsbn.values()].map(item=>({...item,source:(item.sources||[item.source]).join(' + ')}))
+    .sort((a,b)=>b.score-a.score).slice(0,6);
+}
+async function findIsbnMatchesForBook(book){
+  const candidates=[],errors=[];
+  try{candidates.push(...await searchGoogleBookMatches(book));}
+  catch(err){errors.push('Google Books : '+(err.message||'erreur'));}
+  // Respecte la limite publique d'une requête Open Library par seconde.
+  await sleep(1100);
+  try{candidates.push(...await searchOpenLibraryMatches(book));}
+  catch(err){errors.push('Open Library : '+(err.message||'erreur'));}
+  let best=mergeIsbnCandidates(candidates);
+  if(!best.length||best[0].score<90){
+    try{candidates.push(...await searchBnfMatches(book));best=mergeIsbnCandidates(candidates);}
+    catch(err){errors.push('BnF : '+(err.message||'erreur'));}
+  }
+  return {candidates:best,errors};
+}
+function isbnMatchQueue(retry=false){
+  return books.filter(book=>{
+    if(isbnChecksumValid(book.isbn||book.isbn13||book.isbn10))return false;
+    if(!txt(book.title)||!txt(book.author))return false;
+    return retry||!book.isbnSearchAt;
+  });
+}
+function renderIsbnMatchProgress(){
+  const bar=document.getElementById('isbn-match-progress'),status=document.getElementById('isbn-match-status'),counts=document.getElementById('isbn-match-counts');
+  if(!bar||!status||!counts)return;
+  bar.style.width=(isbnMatchStats.total?Math.round(isbnMatchStats.processed/isbnMatchStats.total*100):0)+'%';
+  counts.innerHTML='<span>Traités : '+isbnMatchStats.processed+'/'+isbnMatchStats.total+'</span><span>Propositions : '+isbnMatchStats.proposed+'</span><span>Très probables : '+isbnMatchStats.high+'</span><span>Sans résultat : '+isbnMatchStats.missing+'</span><span>Erreurs : '+isbnMatchStats.errors+'</span>';
+  const pause=document.getElementById('isbn-match-pause'),stop=document.getElementById('isbn-match-stop'),start=document.getElementById('isbn-match-start');
+  if(pause){pause.disabled=!isbnMatchRunning;pause.textContent=isbnMatchPaused?'Reprendre':'Pause';}
+  if(stop)stop.disabled=!isbnMatchRunning;
+  if(start){start.disabled=isbnMatchRunning&&!isbnMatchPaused;start.textContent=isbnMatchRunning&&isbnMatchPaused?'Reprendre la recherche':'Démarrer la recherche';}
+}
+function renderIsbnMatchResults(){
+  const host=document.getElementById('isbn-match-results');if(!host)return;
+  const withSuggestions=books.filter(book=>Array.isArray(book.isbnSuggestions)&&book.isbnSuggestions.length)
+    .sort((a,b)=>(b.isbnSuggestions[0]?.score||0)-(a.isbnSuggestions[0]?.score||0));
+  if(!withSuggestions.length){host.innerHTML='<div class="isbn-match-empty">Aucune proposition à valider pour le moment.</div>';return;}
+  const visible=withSuggestions.slice(0,40);
+  host.innerHTML=visible.map(book=>{
+    const candidates=book.isbnSuggestions.map((candidate,index)=>{
+      const confidence=candidate.confidence||candidateConfidence(Number(candidate.score)||0);
+      const meta=[candidate.isbn,candidate.publisher,candidate.year,candidate.language,candidate.source].filter(Boolean).join(' · ');
+      const sourceLink=candidate.sourceUrl?'<a href="'+esc(candidate.sourceUrl)+'" target="_blank" rel="noopener noreferrer">Notice source</a>':'';
+      const coverLink=candidate.cover?'<a href="'+esc(candidate.cover)+'" target="_blank" rel="noopener noreferrer">Couverture</a>':'';
+      return '<div class="isbn-match-candidate"><div class="isbn-match-book-head"><strong>'+esc(candidate.title||'Titre non renseigné')+'</strong><span class="match-confidence '+confidence+'">'+(Number(candidate.score)||0)+' %</span></div><div class="isbn-match-meta">'+esc(candidate.author||'Auteur non renseigné')+'<br>'+esc(meta)+'</div><div class="isbn-match-actions">'+sourceLink+coverLink+'<button class="primary-btn" data-accept-isbn="'+esc(book.id)+'" data-candidate-index="'+index+'">Valider cet ISBN</button></div></div>';
+    }).join('');
+    return '<article class="isbn-match-book"><div class="isbn-match-book-head"><div><div class="isbn-match-book-title">'+esc(book.title)+'</div><div class="isbn-match-book-author">'+esc(book.author)+'</div></div><span class="match-confidence">'+book.isbnSuggestions.length+' proposition(s)</span></div>'+candidates+'</article>';
+  }).join('')+(withSuggestions.length>visible.length?'<div class="isbn-match-empty">40 livres affichés sur '+withSuggestions.length+'. Valide les propositions affichées pour afficher les suivantes.</div>':'');
+  host.querySelectorAll('[data-accept-isbn]').forEach(button=>button.addEventListener('click',()=>acceptIsbnSuggestion(button.dataset.acceptIsbn,Number(button.dataset.candidateIndex))));
+}
+async function acceptIsbnSuggestion(bookId,index){
+  const book=books.find(item=>item.id===bookId),candidate=book?.isbnSuggestions?.[index];
+  if(!book||!candidate||!isbnChecksumValid(candidate.isbn)){toast('Cette proposition ISBN est invalide.');return;}
+  const isbn=cleanIsbn(candidate.isbn);
+  book.isbn=isbn;book.isbn13=isbn.length===13?isbn:isbn10To13(isbn);
+  book.isbn10=isbn.length===10?isbn:'';book.sourceIsbn=isbn;
+  book.isbnSearchResult='validé manuellement';book.isbnSuggestions=[];
+  if(!book.cover&&candidate.cover){
+    book.cover=candidate.cover;book.coverSource=candidate.source||'Recherche ISBN';book.coverRetrievedAt=localDateStamp();
+  }
+  dirtyBooks.add(book.id);
+  const status=document.getElementById('isbn-match-status');
+  if(status)status.textContent='Enregistrement de l’ISBN validé pour « '+book.title+' »…';
+  renderIsbnMatchResults();
+  try{
+    await persistMetadataBooksInBatches([book],status,1);
+    if(status)status.textContent='ISBN validé et enregistré pour « '+book.title+' ».';
+    toast('ISBN enregistré : '+isbn);updateCounts();renderBooks();renderMaintenance();
+  }catch(err){
+    if(status)status.textContent='Enregistrement impossible : '+err.message+'. La proposition reste en mémoire ; réessaie l’enregistrement.';
+    toast('Échec de l’enregistrement : '+err.message);
+  }
+}
+function renderIsbnMatchSummary(){
+  const el=document.getElementById('isbn-match-summary');if(!el)return;
+  const missing=books.filter(book=>!isbnChecksumValid(book.isbn||book.isbn13||book.isbn10));
+  const eligible=missing.filter(book=>txt(book.title)&&txt(book.author));
+  const queued=isbnMatchQueue(document.getElementById('isbn-match-retry')?.checked||false).length;
+  const proposed=missing.filter(book=>Array.isArray(book.isbnSuggestions)&&book.isbnSuggestions.length).length;
+  const incomplete=missing.length-eligible.length;
+  el.textContent=books.length
+    ?books.length.toLocaleString('fr-FR')+' livres · '+missing.length.toLocaleString('fr-FR')+' sans ISBN valide · '+eligible.length.toLocaleString('fr-FR')+' avec titre et auteur · '+queued.toLocaleString('fr-FR')+' à rechercher · '+proposed.toLocaleString('fr-FR')+' avec propositions · '+incomplete.toLocaleString('fr-FR')+' sans titre ou auteur.'
+    :'Connecte-toi à Google Sheets pour compter les livres sans ISBN.';
+}
+async function runIsbnMatchScan(){
+  if(isbnMatchRunning){if(isbnMatchPaused){isbnMatchPaused=false;renderIsbnMatchProgress();}return;}
+  if(!accessToken||!books.length){toast('Connecte-toi à Google Sheets avant de lancer la recherche.');return;}
+  const retry=document.getElementById('isbn-match-retry')?.checked||false,queue=isbnMatchQueue(retry);
+  if(!queue.length){toast('Aucun livre sans ISBN avec titre et auteur à rechercher.');renderIsbnMatchSummary();return;}
+  isbnMatchRunning=true;isbnMatchPaused=false;isbnMatchStopRequested=false;
+  isbnMatchStats={total:queue.length,processed:0,proposed:0,high:0,missing:0,errors:0};
+  const status=document.getElementById('isbn-match-status');let pending=[];
+  const waitPaused=async()=>{while(isbnMatchPaused&&!isbnMatchStopRequested){if(status)status.textContent='Recherche en pause. Appuie sur Reprendre pour continuer.';await sleep(350);}};
+  const savePending=async()=>{if(!pending.length)return;const batch=pending;pending=[];await persistMetadataBooksInBatches(batch,status,10);};
+  try{
+    if(status)status.textContent='Démarrage : '+queue.length.toLocaleString('fr-FR')+' livres à rechercher.';
+    renderIsbnMatchProgress();
+    for(let i=0;i<queue.length;i++){
+      await waitPaused();if(isbnMatchStopRequested)break;
+      const book=queue[i];
+      if(status)status.textContent='Recherche '+(i+1)+'/'+queue.length+' — '+book.title+' / '+book.author;
+      const result=await findIsbnMatchesForBook(book);
+      book.isbnSuggestions=result.candidates;book.isbnSearchAt=localDateStamp();
+      if(result.candidates.length){
+        book.isbnSearchResult='propositions';isbnMatchStats.proposed++;
+        if(result.candidates[0].score>=90)isbnMatchStats.high++;
+      }else if(result.errors.length===3){
+        book.isbnSearchResult='erreur : '+result.errors.join(' ; ').slice(0,450);isbnMatchStats.errors++;
+      }else{
+        book.isbnSearchResult='introuvable';isbnMatchStats.missing++;
+      }
+      dirtyBooks.add(book.id);pending.push(book);isbnMatchStats.processed++;
+      renderIsbnMatchProgress();renderIsbnMatchSummary();
+      if(pending.length>=5)await savePending();
+      if(status)status.textContent='Traités '+isbnMatchStats.processed+'/'+isbnMatchStats.total+' — '+book.title+(result.candidates.length?' · '+result.candidates.length+' proposition(s)':result.errors.length?' · '+result.errors[0]:' · aucune correspondance');
+      if(i<queue.length-1)await sleep(1100);
+    }
+    if(pending.length)await savePending();
+    if(status)status.textContent=isbnMatchStopRequested
+      ?'Recherche arrêtée. Les propositions traitées ont été enregistrées ; relance-la pour continuer.'
+      :isbnMatchStats.processed===isbnMatchStats.total
+        ?'Recherche terminée. Les propositions restent à valider manuellement.'
+        :'Recherche interrompue. Les résultats traités ont été enregistrés ; relance-la pour continuer.';
+  }catch(err){
+    let message=err.message||'Erreur inconnue';
+    try{await savePending();}catch(saveErr){message+=' ; sauvegarde impossible : '+(saveErr.message||saveErr);}
+    if(status)status.textContent='Erreur de recherche : '+message+'. Les résultats déjà enregistrés sont conservés.';
+    toast('Recherche ISBN interrompue : '+message);
+  }finally{
+    isbnMatchRunning=false;isbnMatchPaused=false;isbnMatchStopRequested=false;
+    renderIsbnMatchProgress();renderIsbnMatchSummary();renderIsbnMatchResults();renderMaintenance();
+  }
+}
+
 function stopBarcodeScanner(){
   if(barcodeFrame)cancelAnimationFrame(barcodeFrame);
   barcodeFrame=null;
