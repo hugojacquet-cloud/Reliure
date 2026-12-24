@@ -746,7 +746,7 @@ async function main() {
         newGenres = [...new Set([...mapGenreSubjects(result.subjects), ...mapGenreLanguages(result.languages)])];
       } else {
         failed = true;
-        itemError = result.errors.join(" ; ") || "Aucune source n’a répondu.";
+        itemError = result.errors.join(" ; ") || "Aucune notice correspondante vérifiée.";
       }
       if (result.errors.length) {
         stats.errors++;
