@@ -81,7 +81,7 @@
 <body>
 <div class="app">
 <aside class="sidebar" id="sidebar">
-  <div class="brand"><div class="brand-mark">R</div><div><div class="brand-name">Reliure</div><div class="brand-sub">Bibliothèque personnelle</div><div class="brand-version">Version 1.4.3 · 24/12/2026</div></div></div>
+  <div class="brand"><div class="brand-mark">R</div><div><div class="brand-name">Reliure</div><div class="brand-sub">Bibliothèque personnelle</div><div class="brand-version">Version 1.4.4 · 24/12/2026</div></div></div>
   <div class="nav-label">Ma collection</div>
   <button class="nav-item active" data-page="library"><span class="nav-icon">▤</span> Tous les livres <span class="nav-count" id="side-total">0</span></button>
   <button class="nav-item" data-page="reading"><span class="nav-icon">◷</span> En cours de lecture <span class="nav-count" id="side-reading">0</span></button>
@@ -161,7 +161,7 @@
         <summary id="cover-scan-error-summary">Voir le détail des erreurs</summary>
         <div id="cover-scan-error-list"></div>
       </details>
-      <p class="maintenance-note">Scan global : Google Books → Open Library → couvertures éditeurs (Bayard, Flammarion, Flammarion Jeunesse selon l’ISBN et l’éditeur). Les livres sont traités par lots, avec sauvegarde régulière et reprise après interruption.</p>
+      <p class="maintenance-note">Scan global : Google Books Dynamic Links et Open Library interrogés par lots de 20 ISBN, puis couvertures éditeurs (Bayard, Flammarion, Flammarion Jeunesse). Les recherches Google Books du scan ne consomment pas la clé API de métadonnées.</p>
     </div>
   </div>
   
@@ -678,7 +678,15 @@ function openBookForm(id=null){editingBook=id;let b=id?books.find(x=>x.id===id):
 document.getElementById('book-form').addEventListener('submit',e=>{e.preventDefault();let id=document.getElementById('book-id').value||('b'+Date.now()),existing=books.find(b=>b.id===id),genreText=document.getElementById('book-genre').value.trim(),genres=genreText.split(/[;,]/).map(x=>x.trim()).filter(Boolean);let data={...(existing||{}),id,title:document.getElementById('book-title').value.trim(),author:document.getElementById('book-author').value.trim(),isbn:document.getElementById('book-isbn').value.trim(),genre:genres[0]||'',genres,genreSource:genreText,format:document.getElementById('book-format').value,cover:document.getElementById('book-cover').value.trim(),coverSource:document.getElementById('book-cover').dataset.source||'',coverRetrievedAt:document.getElementById('book-cover').dataset.retrievedAt||'',year:Number(document.getElementById('book-year').value)||'',pages:Number(document.getElementById('book-pages').value)||'',status:document.getElementById('book-status').value,rating:document.getElementById('book-rating').value?Number(document.getElementById('book-rating').value):'',favorite:document.getElementById('book-favorite').checked,groups:[...document.querySelectorAll('#book-group-checks input:checked')].map(x=>x.value),notes:document.getElementById('book-notes').value.trim(),acquired:document.getElementById('book-acquired').value,added:existing?.added||Date.now(),sourceSheet:existing?.sourceSheet||'Reliure',custom:existing?.custom||!existing};if(existing)books=books.map(x=>x.id===id?data:x);else books.unshift(data);dirtyBooks.add(id);closeModal('book-modal');currentPage=1;refresh();toast(existing?'Livre mis à jour':'Livre ajouté à votre bibliothèque')});
 document.getElementById('delete-book').onclick=()=>{let id=document.getElementById('book-id').value;const book=books.find(b=>b.id===id);if(book&&confirm('Cette action supprimera définitivement la ligne de ce livre dans l’onglet « '+book.sourceSheet+' » du classeur Google Sheets. Continuer ?')){deletedBooks.set(id,book);books=books.filter(b=>b.id!==id);dirtyBooks.delete(id);closeModal('book-modal');refresh();toast('Suppression définitive demandée')}};
 function toggleFavorite(id){let b=books.find(x=>x.id===id);if(!b)return;b.favorite=!b.favorite;dirtyBooks.add(id);refresh();toast(b.favorite?'Ajouté aux favoris':'Retiré des favoris')}
-function showDetail(id){let b=books.find(x=>x.id===id);if(!b)return;let genres=(b.genres||[]).slice(0,10).map(g=>`<span class="pill">${esc(g)}</span>`).join(''),coverInfo=b.coverSource?`<div class="detail-cover-credit">Source de la couverture : ${esc(b.coverSource)}${b.coverRetrievedAt?' · récupérée le '+esc(b.coverRetrievedAt):''}</div>`:'',sourceInfo=(b.sourceTitle||b.sourceAuthor)?`<details class="source-details"><summary>Données d’origine du fichier</summary><p><strong>Titre :</strong> ${esc(b.sourceTitle||'—')}</p><p><strong>Auteur :</strong> ${esc(b.sourceAuthor||'—')}</p><p><strong>Onglet :</strong> ${esc(b.sourceSheet||'Reliure')}</p></details>`:'';document.getElementById('detail-content').innerHTML=`<div class="detail-layout">${coverHTML(b,'detail-cover')}<div class="detail-info"><h2>${esc(b.title)}</h2><div class="detail-author">${esc(b.author||'Auteur non renseigné')}</div><div class="detail-tags"><span class="pill">${statusLabel(b.status)}</span>${b.format?`<span class="pill">${esc(b.format)}</span>`:''}${b.favorite?'<span class="pill">♥ Favori</span>':''}${b.sourceSheet==='A TRIER'?'<span class="pill">À trier</span>':''}</div><div class="detail-facts"><div class="fact"><span>Publication</span><strong>${b.year||'—'}</strong></div><div class="fact"><span>Format</span><strong>${esc(b.format||'—')}</strong></div><div class="fact"><span>ISBN-13</span><strong>${esc(b.isbn13||'—')}</strong></div><div class="fact"><span>ISBN-10</span><strong>${esc(b.isbn10||'—')}</strong></div><div class="fact"><span>Note personnelle</span><strong>${b.rating?'★ '+b.rating+'/5':'Non noté'}</strong></div></div>${genres?`<div class="detail-tags">${genres}</div>`:''}${coverInfo}<div class="detail-notes">${b.notes?esc(b.notes):'<i>Aucune note personnelle pour ce livre.</i>'}</div>${sourceInfo}</div></div><div class="detail-footer"><button class="secondary-btn" id="detail-favorite">${b.favorite?'♥ Retirer des favoris':'♡ Ajouter aux favoris'}</button><button class="primary-btn" id="detail-edit">Modifier</button></div>`;openModal('detail-modal');document.getElementById('detail-edit').onclick=()=>{closeModal('detail-modal');openBookForm(id)};document.getElementById('detail-favorite').onclick=()=>{closeModal('detail-modal');toggleFavorite(id)}}
+function coverCreditHtml(book){
+  const raw=String(book.coverSource||'');
+  if(!raw)return '';
+  const [label,sourceUrl]=raw.split('|');
+  const validGoogleUrl=/^https:\/\/books\.google\.com\//i.test(sourceUrl||'');
+  const sourceLink=validGoogleUrl?' · <a href="'+esc(sourceUrl)+'" target="_blank" rel="noopener noreferrer">Voir sur Google Books</a>':'';
+  return '<div class="detail-cover-credit">Source de la couverture : '+esc(label||raw)+(book.coverRetrievedAt?' · récupérée le '+esc(book.coverRetrievedAt):'')+sourceLink+'</div>';
+}
+function showDetail(id){let b=books.find(x=>x.id===id);if(!b)return;let genres=(b.genres||[]).slice(0,10).map(g=>`<span class="pill">${esc(g)}</span>`).join(''),coverInfo=coverCreditHtml(b),sourceInfo=(b.sourceTitle||b.sourceAuthor)?`<details class="source-details"><summary>Données d’origine du fichier</summary><p><strong>Titre :</strong> ${esc(b.sourceTitle||'—')}</p><p><strong>Auteur :</strong> ${esc(b.sourceAuthor||'—')}</p><p><strong>Onglet :</strong> ${esc(b.sourceSheet||'Reliure')}</p></details>`:'';document.getElementById('detail-content').innerHTML=`<div class="detail-layout">${coverHTML(b,'detail-cover')}<div class="detail-info"><h2>${esc(b.title)}</h2><div class="detail-author">${esc(b.author||'Auteur non renseigné')}</div><div class="detail-tags"><span class="pill">${statusLabel(b.status)}</span>${b.format?`<span class="pill">${esc(b.format)}</span>`:''}${b.favorite?'<span class="pill">♥ Favori</span>':''}${b.sourceSheet==='A TRIER'?'<span class="pill">À trier</span>':''}</div><div class="detail-facts"><div class="fact"><span>Publication</span><strong>${b.year||'—'}</strong></div><div class="fact"><span>Format</span><strong>${esc(b.format||'—')}</strong></div><div class="fact"><span>ISBN-13</span><strong>${esc(b.isbn13||'—')}</strong></div><div class="fact"><span>ISBN-10</span><strong>${esc(b.isbn10||'—')}</strong></div><div class="fact"><span>Note personnelle</span><strong>${b.rating?'★ '+b.rating+'/5':'Non noté'}</strong></div></div>${genres?`<div class="detail-tags">${genres}</div>`:''}${coverInfo}<div class="detail-notes">${b.notes?esc(b.notes):'<i>Aucune note personnelle pour ce livre.</i>'}</div>${sourceInfo}</div></div><div class="detail-footer"><button class="secondary-btn" id="detail-favorite">${b.favorite?'♥ Retirer des favoris':'♡ Ajouter aux favoris'}</button><button class="primary-btn" id="detail-edit">Modifier</button></div>`;openModal('detail-modal');document.getElementById('detail-edit').onclick=()=>{closeModal('detail-modal');openBookForm(id)};document.getElementById('detail-favorite').onclick=()=>{closeModal('detail-modal');toggleFavorite(id)}}
 function renderGroups(){let host=document.getElementById('groups-container');if(!host)return;host.innerHTML=groups.map(g=>{let bs=books.filter(b=>(b.groups||[]).includes(g.id));return `<article class="group-card" data-open-group="${g.id}"><div class="group-head"><div class="group-symbol" style="color:${g.color};background:${g.color}18">${g.icon}</div><button class="icon-btn" data-edit-group="${g.id}" style="width:29px;height:29px;font-size:13px">···</button></div><h3>${esc(g.name)}</h3><p>${bs.length} livre${bs.length!==1?'s':''} · ${esc(g.description||'Collection personnelle')}</p><div class="group-mini-covers">${bs.slice(0,5).map(b=>`<span style="background:linear-gradient(145deg,${colorFor(b).join(',')})"></span>`).join('')}</div><button class="group-add-books" data-add-to-group="${g.id}" type="button">＋ Ajouter des livres</button></article>`}).join('')+`<article class="group-card add-card" id="new-group-card"><div style="text-align:center"><div class="add-circle">＋</div><strong>Créer un groupe</strong></div></article>`;host.querySelectorAll('[data-open-group]').forEach(el=>el.onclick=()=>{let gid=el.dataset.openGroup;goPage('library');activeGroup=gid;renderBooks();renderSidebarGroups()});host.querySelectorAll('[data-edit-group]').forEach(el=>el.onclick=e=>{e.stopPropagation();openGroupForm(el.dataset.editGroup)});host.querySelectorAll('[data-add-to-group]').forEach(el=>el.onclick=e=>{e.stopPropagation();selectBooksForGroup(el.dataset.addToGroup)});document.getElementById('new-group-card').onclick=()=>openGroupForm()}
 function openGroupForm(id=null){editingGroup=id;let g=id?groups.find(x=>x.id===id):null;document.getElementById('group-modal-title').textContent=g?'Modifier le groupe':'Créer un groupe';document.getElementById('group-id').value=g?.id||'';document.getElementById('group-name').value=g?.name||'';document.getElementById('group-icon').value=g?.icon||'✦';document.getElementById('group-color').value=g?.color||'#78937e';document.getElementById('group-description').value=g?.description||'';document.getElementById('delete-group').style.visibility=g?'visible':'hidden';openModal('group-modal')}
 document.getElementById('group-form').addEventListener('submit',e=>{e.preventDefault();let id=document.getElementById('group-id').value||('g'+Date.now()),g={id,name:document.getElementById('group-name').value.trim(),icon:document.getElementById('group-icon').value,color:document.getElementById('group-color').value,description:document.getElementById('group-description').value.trim()};let exists=groups.some(x=>x.id===id);if(exists)groups=groups.map(x=>x.id===id?g:x);else groups.push(g);groupsDirty=true;if(addSelectionToNewGroup){books.forEach(b=>{if(selectedBookIds.has(b.id)){b.groups=[...(b.groups||[])];if(!b.groups.includes(id)){b.groups.push(id);dirtyBooks.add(b.id)}}});addSelectionToNewGroup=false;selectedBookIds.clear();selectionMode=false;pendingGroupTarget='';}closeModal('group-modal');refresh();toast(exists?'Groupe modifié':'Groupe créé')});
@@ -1016,8 +1024,8 @@ function renderGoogleBooksKeyStatus(){
   const status=document.getElementById('google-books-key-status');
   if(!status)return;
   status.textContent=getGoogleBooksApiKey()
-    ?'Clé enregistrée sur cet appareil (validité non encore vérifiée).'
-    :'Aucune clé configurée. Google Books sera ignoré jusqu’à sa configuration.';
+    ?'Clé enregistrée sur cet appareil (utilisée pour les recherches ISBN et métadonnées).'
+    :'Aucune clé configurée. Le scan groupé des couvertures reste disponible ; seules les recherches API complémentaires seront ignorées.';
 }
 function saveGoogleBooksApiKey(){
   const input=document.getElementById('google-books-api-key'),key=String(input?.value||'').trim();
@@ -1124,6 +1132,57 @@ async function googleCoverLookup(book){
     return {cover,publisher:volume.publisher||'',error:''};
   }catch(err){return {cover:'',publisher:'',error:'Google Books : '+(err.message||'erreur réseau')};}
 }
+async function googleBooksDynamicBatchLookup(batch,timeoutMs=10000){
+  const keyed=batch.map(book=>({book,isbn:getValidBookIsbn(book)})).filter(item=>item.isbn);
+  if(!keyed.length)return new Map();
+  const uniqueIsbns=[...new Set(keyed.map(item=>item.isbn))];
+  const bibkeys=uniqueIsbns.map(isbn=>'ISBN:'+isbn).join(',');
+  const callback='reliureGoogleBooks_'+Date.now()+'_'+Math.random().toString(36).slice(2);
+  return new Promise((resolve,reject)=>{
+    const script=document.createElement('script');
+    let settled=false;
+    const cleanup=()=>{
+      if(settled)return;
+      settled=true;
+      clearTimeout(timer);
+      script.onerror=null;
+      script.remove();
+      try{delete window[callback];}catch{window[callback]=undefined;}
+    };
+    const timer=setTimeout(()=>{
+      cleanup();
+      reject(new Error('Google Books Dynamic Links : délai dépassé après '+timeoutMs+' ms.'));
+    },timeoutMs);
+    window[callback]=payload=>{
+      const result=new Map();
+      const records=payload?.books||payload||{};
+      const normalized=new Map(Object.entries(records).map(([key,value])=>[
+        String(key).replace(/^ISBN:?/i,'').replace(/[^0-9X]/gi,'').toUpperCase(),value
+      ]));
+      keyed.forEach(({book,isbn})=>{
+        const item=normalized.get(isbn);
+        const thumbnail=String(item?.thumbnail_url||'').replace(/^http:/,'https:');
+        if(thumbnail){
+          result.set(book.id,{
+            url:thumbnail,
+            source:'Google Books',
+            infoUrl:String(item?.info_url||'')
+          });
+        }
+      });
+      cleanup();
+      resolve(result);
+    };
+    script.async=true;
+    script.src='https://books.google.com/books?bibkeys='+encodeURIComponent(bibkeys)
+      +'&jscmd=viewapi&callback='+encodeURIComponent(callback);
+    script.onerror=()=>{
+      cleanup();
+      reject(new Error('Google Books Dynamic Links : chargement impossible (réseau ou blocage du service).'));
+    };
+    document.head.appendChild(script);
+  });
+}
 async function openLibraryBatchLookup(batch){
   const keyed=batch.map(book=>({book,isbn:getValidBookIsbn(book)})).filter(item=>item.isbn);
   const keys=[...new Set(keyed.map(item=>'ISBN:'+item.isbn))];
@@ -1186,12 +1245,10 @@ async function runGlobalCoverScan(){
   coverScanStats={total:queue.length,processed:0,found:0,missing:0,retry:0,errors:0};
   const status=document.getElementById('cover-scan-status');
   let pending=[];
-  let googleEnabled=!!getGoogleBooksApiKey();
-  let googleUnavailableReason=googleEnabled?'':'Google Books : clé API non configurée.';
-  let googlePauseMessage='';
+  let googleDynamicEnabled=true,googleDynamicUnavailableReason='',googlePauseMessage='';
   let openLibraryEnabled=true,openLibraryUnavailableReason='',openLibraryPauseMessage='';
-  let lastOpenLibraryRequestAt=0,lastGoogleRequestAt=0;
-  const batchSize=20,googleMinInterval=500,openLibraryMinInterval=1050;
+  let lastGoogleBatchAt=0,lastOpenLibraryBatchAt=0;
+  const batchSize=20,batchInterval=1050;
   const waitWhilePaused=async()=>{
     while(coverScanPaused&&!coverScanStopRequested){
       if(status)status.textContent='Scan en pause. Appuie sur Reprendre pour continuer.';
@@ -1203,114 +1260,100 @@ async function runGlobalCoverScan(){
     const batch=pending;pending=[];
     await persistMetadataBooksInBatches(batch,status,10);
   };
-  const lookupOpenLibraryBatch=async batch=>{
-    const wait=Math.max(0,openLibraryMinInterval-(Date.now()-lastOpenLibraryRequestAt));
+  const waitForSlot=async(type)=>{
+    const last=type==='google'?lastGoogleBatchAt:lastOpenLibraryBatchAt;
+    const wait=Math.max(0,batchInterval-(Date.now()-last));
     if(wait)await sleep(wait);
-    lastOpenLibraryRequestAt=Date.now();
-    return openLibraryBatchLookup(batch);
-  };
-  const waitForGoogleSlot=async()=>{
-    while(true){
-      const wait=googleMinInterval-(Date.now()-lastGoogleRequestAt);
-      if(wait<=0){lastGoogleRequestAt=Date.now();return;}
-      await sleep(wait);
-    }
+    if(type==='google')lastGoogleBatchAt=Date.now();
+    else lastOpenLibraryBatchAt=Date.now();
   };
   try{
-    if(status)status.textContent='Préparation du scan : '+queue.length.toLocaleString('fr-FR')+' livres à examiner. Open Library sera interrogée par lots de 20 ; Google Books servira uniquement de complément.';
+    if(status)status.textContent='Préparation du scan : '+queue.length.toLocaleString('fr-FR')+' livres. Google Books et Open Library seront interrogées par lots de 20 ISBN.';
     renderCoverScanProgress();
     for(let offset=0;offset<queue.length;offset+=batchSize){
       await waitWhilePaused();if(coverScanStopRequested)break;
       const batch=queue.slice(offset,offset+batchSize),batchNumber=Math.floor(offset/batchSize)+1,batchCount=Math.ceil(queue.length/batchSize);
-      if(status)status.textContent='Lot '+batchNumber+'/'+batchCount+' — recherche groupée Open Library ('+batch.length+' ISBN)…';
+      if(status)status.textContent='Lot '+batchNumber+'/'+batchCount+' — recherches groupées Google Books + Open Library…';
 
-      let openLibraryCovers=new Map(),openLibraryUnavailableForBatch=false;
-      if(openLibraryEnabled){
-        try{openLibraryCovers=await lookupOpenLibraryBatch(batch);}
+      const googleTask=(async()=>{
+        if(!googleDynamicEnabled)return new Map();
+        await waitForSlot('google');
+        try{return await googleBooksDynamicBatchLookup(batch);}
         catch(err){
-          openLibraryUnavailableForBatch=true;
+          googleDynamicEnabled=false;
+          googleDynamicUnavailableReason=err.message||'erreur réseau';
+          googlePauseMessage='Google Books Dynamic Links a été suspendue : '+googleDynamicUnavailableReason+'.';
+          return new Map();
+        }
+      })();
+      const openLibraryTask=(async()=>{
+        if(!openLibraryEnabled)return new Map();
+        await waitForSlot('openLibrary');
+        try{return await openLibraryBatchLookup(batch);}
+        catch(err){
           openLibraryEnabled=false;
           openLibraryUnavailableReason='Open Library : '+(err.message||'erreur réseau');
-          openLibraryPauseMessage='Open Library a été suspendue après plusieurs tentatives : '+(err.message||'erreur réseau')+'. Google Books prend le relais.';
+          openLibraryPauseMessage='Open Library a été suspendue après plusieurs tentatives : '+(err.message||'erreur réseau')+'.';
+          return new Map();
         }
-      }else if(openLibraryUnavailableReason){
-        openLibraryUnavailableForBatch=true;
-      }
+      })();
+      const [googleCovers,openLibraryCovers]=await Promise.all([googleTask,openLibraryTask]);
+      const batchSourcesUnavailable=(!googleDynamicEnabled&&!!googleDynamicUnavailableReason)||(!openLibraryEnabled&&!!openLibraryUnavailableReason);
 
-      const openCoverEntries=batch.map(book=>({book,candidate:openLibraryCovers.get(book.id)}))
-        .filter(item=>item.candidate?.url);
-      const openCoverChecks=await mapCoverBatch(openCoverEntries,async item=>({
-        bookId:item.book.id,
-        valid:await imageUrlAvailable(item.candidate.url,1300)
-      }),5);
-      const verifiedOpenLibrary=new Map();
-      openCoverChecks.forEach(check=>{
-        if(check.valid){
-          const item=openCoverEntries.find(entry=>entry.book.id===check.bookId);
-          if(item)verifiedOpenLibrary.set(check.bookId,item.candidate);
-        }
+      const imageEntries=[];
+      batch.forEach(book=>{
+        const google=googleCovers.get(book.id);
+        const openLibrary=openLibraryCovers.get(book.id);
+        if(google?.url)imageEntries.push({bookId:book.id,candidate:google,priority:0});
+        if(openLibrary?.url)imageEntries.push({bookId:book.id,candidate:openLibrary,priority:1});
       });
-
-      const googleQueue=batch.filter(book=>!verifiedOpenLibrary.has(book.id));
-      let googleResults=[];
-      let googleUnavailableForBatch=!googleEnabled&&!!googleUnavailableReason;
-      if(googleEnabled&&googleQueue.length){
-        if(status)status.textContent='Lot '+batchNumber+'/'+batchCount+' — Google Books en complément pour '+googleQueue.length+' livre(s)…';
-        let googleStopped=false;
-        googleResults=await mapCoverBatch(googleQueue,async book=>{
-          if(googleStopped)return {cover:'',publisher:'',error:'Google Books ignoré après une réponse de quota ou d’accès refusé.'};
-          await waitForGoogleSlot();
-          if(googleStopped)return {cover:'',publisher:'',error:'Google Books ignoré après une réponse de quota ou d’accès refusé.'};
-          const result=await googleCoverLookup(book);
-          if(result.error)googleStopped=true;
-          return result;
-        },2);
-        const trigger=googleResults.find(result=>result.error&&!/Google Books ignoré après une réponse de quota ou d’accès refusé/i.test(result.error));
-        if(trigger){
-          googleEnabled=false;
-          googleUnavailableForBatch=true;
-          googleUnavailableReason=trigger.error;
-          googlePauseMessage='Google Books a été suspendue après une erreur ('+trigger.error+'). Les livres non couverts seront marqués « à réessayer ».';
-        }
-      }
-      const googleById=new Map(googleQueue.map((book,index)=>[book.id,googleResults[index]||{cover:'',publisher:'',error:''}]));
+      const imageChecks=await mapCoverBatch(imageEntries,async item=>({
+        bookId:item.bookId,
+        candidate:item.candidate,
+        priority:item.priority,
+        valid:await imageUrlAvailable(item.candidate.url,1300)
+      }),10);
+      const verifiedCovers=new Map();
+      imageChecks.filter(item=>item.valid).sort((a,b)=>a.priority-b.priority).forEach(item=>{
+        if(!verifiedCovers.has(item.bookId))verifiedCovers.set(item.bookId,item.candidate);
+      });
 
       for(let index=0;index<batch.length;index++){
         await waitWhilePaused();if(coverScanStopRequested)break;
         const book=batch[index],raw=getValidBookIsbn(book),isbn13=raw.length===13?raw:isbn10To13(raw);
-        const google=googleById.get(book.id)||{cover:'',publisher:'',error:''};
-        const openCandidate=openLibraryCovers.get(book.id);
-        const verifiedOpen=verifiedOpenLibrary.get(book.id);
-        const errors=[];
-        if(google.error&&!/Google Books ignoré après une réponse de quota ou d’accès refusé/i.test(google.error))errors.push(google.error);
-        let result=verifiedOpen|| (google.cover?{url:google.cover,source:'Google Books'}:null);
-        const publisher=google.publisher||openCandidate?.publisher||'';
+        const google=googleCovers.get(book.id);
+        const openLibrary=openLibraryCovers.get(book.id);
+        let result=verifiedCovers.get(book.id)||null;
+        let publisher=String(openLibrary?.publisher||'');
         if(!result&&isbn13){
           if(status)status.textContent='Livre '+(coverScanStats.processed+1)+'/'+coverScanStats.total+' — source éditeur : '+(book.title||raw);
-          try{result=await findPublisherCover(isbn13,publisher);}catch(err){errors.push('Sources éditeurs : '+(err.message||'erreur réseau'));}
+          try{result=await findPublisherCover(isbn13,publisher);}catch(err){}
         }
-        const googleUnavailableForBook=!googleEnabled&&!!googleUnavailableReason&&!result;
-        const openLibraryUnavailableForBook=(!openLibraryEnabled||openLibraryUnavailableForBatch)&&!!openLibraryUnavailableReason&&!result;
+        const googleUnavailableForBook=!googleDynamicEnabled&&!result;
+        const openLibraryUnavailableForBook=!openLibraryEnabled&&!result;
         book.coverScanAt=localDateStamp();
         if(result){
-          book.cover=result.url;book.coverSource=result.source;book.coverRetrievedAt=localDateStamp();
-          book.coverScanResult='trouvée : '+result.source;coverScanStats.found++;
+          book.cover=result.url;
+          book.coverSource=result.source==='Google Books'&&result.infoUrl
+            ?'Google Books|'+result.infoUrl
+            :result.source;
+          book.coverRetrievedAt=localDateStamp();
+          book.coverScanResult='trouvée : '+result.source;
+          coverScanStats.found++;
         }else if(googleUnavailableForBook||openLibraryUnavailableForBook){
           const reasons=[
-            googleUnavailableForBook?googleUnavailableReason:'',
-            openLibraryUnavailableForBook?openLibraryUnavailableReason:'',
-            ...errors
+            googleUnavailableForBook?'Google Books Dynamic Links : '+googleDynamicUnavailableReason:'',
+            openLibraryUnavailableForBook?openLibraryUnavailableReason:''
           ].filter(Boolean);
           book.coverScanResult='à réessayer : '+[...new Set(reasons)].join(' ; ').slice(0,450);
           coverScanStats.retry++;
-        }else if(errors.length){
-          book.coverScanResult='erreur : '+errors.slice(0,2).join(' ; ').slice(0,450);coverScanStats.errors++;
         }else{
-          book.coverScanResult='introuvable';coverScanStats.missing++;
+          book.coverScanResult='introuvable';
+          coverScanStats.missing++;
         }
         dirtyBooks.add(book.id);pending.push(book);coverScanStats.processed++;
         renderCoverScanProgress();
-        if(status)status.textContent='Traités '+coverScanStats.processed+'/'+coverScanStats.total+' — '+(book.title||raw)+(result?' · couverture via '+result.source:googleUnavailableForBook||openLibraryUnavailableForBook?' · à réessayer après indisponibilité d’une source':errors.length?' · '+errors[0]:' · aucune couverture trouvée');
+        if(status)status.textContent='Traités '+coverScanStats.processed+'/'+coverScanStats.total+' — '+(book.title||raw)+(result?' · couverture via '+result.source:googleUnavailableForBook||openLibraryUnavailableForBook?' · à réessayer après indisponibilité d’une source':' · aucune couverture trouvée');
         if(pending.length>=10)await savePending();
       }
       if(pending.length)await savePending();
