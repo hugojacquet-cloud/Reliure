@@ -38,7 +38,7 @@ C'est une autorisation distincte des rôles IAM du projet Google Cloud : le part
 
 - **BnF** : activée par défaut.
 - **Google Books** : activée automatiquement si un secret GitHub GOOGLE_BOOKS_API_KEY est présent. Ajouter la clé dans **Settings → Secrets and variables → Actions → Secrets**.
-- **Open Library** : désactivée par défaut. Sa documentation déconseille les centaines de requêtes individuelles en traitement de masse. Ne l'activer que pour un lot limité, avec un e-mail de contact renseigné dans la variable GitHub OPENLIBRARY_CONTACT_EMAIL. Le scan applique une temporisation et identifie l'application dans les requêtes.
+- **Open Library** : désactivée par défaut. Sa documentation déconseille les centaines de requêtes individuelles en traitement de masse. Ne l'activer que pour un lot limité, avec un e-mail de contact renseigné dans le secret GitHub OPENLIBRARY_CONTACT_EMAIL. Le scan applique une temporisation et identifie l'application dans les requêtes.
 
 Aucune clé de compte de service ni aucun jeton Google utilisateur ne doivent être ajoutés au dépôt.
 
