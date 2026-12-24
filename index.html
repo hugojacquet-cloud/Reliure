@@ -296,6 +296,7 @@ let selectionMode=false,selectedBookIds=new Set(),pendingGroupTarget='',addSelec
 let selectedGenreKeys=new Set(),genreFilterMode='or',genreScanRunning=false,genreScanPaused=false,genreScanStopRequested=false,genreScanStats={total:0,processed:0,updated:0,unchanged:0,errors:0};
 const GENRE_SCAN_SOURCE_STORAGE='reliure_genre_scan_sources';
 const DEFAULT_GENRE_SCAN_SOURCES={googleBooks:true,openLibrary:true,bnf:true};
+let genreScanSourceAvailability={googleBooks:true,openLibrary:true,bnf:true};
 const GENRE_TAXONOMY=[{label:'Fiction',emoji:'📖'},{label:'Jeunesse',emoji:'🧒'},{label:'Non-fiction',emoji:'🧠'},{label:'Policier',emoji:'🔎'},{label:'Thriller',emoji:'🕵️'},{label:'Science-fiction',emoji:'🚀'},{label:'Fantasy',emoji:'🐉'},{label:'Fantastique',emoji:'✨'},{label:'Horreur',emoji:'👻'},{label:'Romance',emoji:'❤️'},{label:'Roman historique',emoji:'🏛️'},{label:'Histoire',emoji:'📜'},{label:'Biographie',emoji:'👤'},{label:'Philosophie',emoji:'💭'},{label:'Psychologie',emoji:'🧩'},{label:'Poésie',emoji:'🪶'},{label:'Théâtre',emoji:'🎭'},{label:'Bande dessinée',emoji:'💬'},{label:'Manga',emoji:'🎌'},{label:'Français',emoji:'🇫🇷'},{label:'Anglais',emoji:'🇬🇧'},{label:'Espagnol',emoji:'🇪🇸'},{label:'Allemand',emoji:'🇩🇪'},{label:'Italien',emoji:'🇮🇹'},{label:'Japonais',emoji:'🇯🇵'}];
 let isbnMatchRunning=false,isbnMatchPaused=false,isbnMatchStopRequested=false,isbnMatchView='proposals',isbnMatchStats={total:0,processed:0,proposed:0,high:0,missing:0,errors:0};
 
@@ -1065,6 +1066,7 @@ async function runGenreScan(){
   if(!configured.googleBooks&&!configured.openLibrary&&!configured.bnf){toast('Sélectionne au moins une source.');return;}
   if(configured.googleBooks&&!getGoogleBooksApiKey())toast('Google Books sera ignoré : aucune clé API n’est enregistrée.');
   const sources={googleBooks:configured.googleBooks&&!!getGoogleBooksApiKey(),openLibrary:configured.openLibrary,bnf:configured.bnf};
+  genreScanSourceAvailability={googleBooks:sources.googleBooks,openLibrary:sources.openLibrary,bnf:sources.bnf};
   const queue=books.slice();
   genreScanRunning=true;genreScanPaused=false;genreScanStopRequested=false;
   genreScanStats={total:queue.length,processed:0,updated:0,unchanged:0,errors:0};
@@ -1073,12 +1075,17 @@ async function runGenreScan(){
   const savePending=async()=>{if(!pending.length)return;const batch=pending;pending=[];await persistMetadataBooksInBatches(batch,status,30,true);};
   const lookup=async book=>{
     const tasks=[];
-    if(sources.googleBooks)tasks.push(['Google Books',()=>searchGoogleBookGenreSubjects(book)]);
-    if(sources.openLibrary)tasks.push(['Open Library',()=>searchOpenLibraryGenreSubjects(book)]);
-    if(sources.bnf)tasks.push(['BnF',()=>searchBnfGenreSubjects(book)]);
+    if(sources.googleBooks)tasks.push(['googleBooks','Google Books',()=>searchGoogleBookGenreSubjects(book)]);
+    if(sources.openLibrary)tasks.push(['openLibrary','Open Library',()=>searchOpenLibraryGenreSubjects(book)]);
+    if(sources.bnf)tasks.push(['bnf','BnF',()=>searchBnfGenreSubjects(book)]);
     const outcomes=await Promise.all(tasks.map(async task=>{
-      try{return {source:task[0],subjects:await task[1()],error:''};}
-      catch(err){return {source:task[0],subjects:[],error:task[0]+' : '+(err.message||'erreur')};}
+      if(!genreScanSourceAvailability[task[0]])return {source:task[1],subjects:[],error:''};
+      try{return {source:task[1],subjects:await task[2](),error:''};}
+      catch(err){
+        const message=String(err?.message||err);
+        if(/HTTP (4\d\d|5\d\d)|Failed to fetch|NetworkError|load failed|connexion impossible|délai dépassé|CORS/i.test(message))genreScanSourceAvailability[task[0]]=false;
+        return {source:task[1],subjects:[],error:task[1]+' : '+message};
+      }
     }));
     return {subjects:outcomes.flatMap(item=>item.subjects),errors:outcomes.filter(item=>item.error).map(item=>item.error)};
   };
@@ -1107,7 +1114,8 @@ async function runGenreScan(){
     await savePending();
     if(status){
       const ended=genreScanStopRequested?'Scan arrêté. Les lots déjà traités ont été enregistrés.':genreScanStats.processed===genreScanStats.total?'Scan terminé.':'Scan interrompu. Les lots déjà traités ont été enregistrés.';
-      status.textContent=ended+' '+genreScanStats.updated.toLocaleString('fr-FR')+' livre(s) classé(s), '+genreScanStats.unchanged.toLocaleString('fr-FR')+' inchangé(s), '+genreScanStats.errors.toLocaleString('fr-FR')+' erreur(s).';
+      const unavailable=Object.entries(genreScanSourceAvailability).filter(entry=>entry[1]===false).map(entry=>({googleBooks:'Google Books',openLibrary:'Open Library',bnf:'BnF'}[entry[0]]));
+      status.textContent=ended+' '+genreScanStats.updated.toLocaleString('fr-FR')+' livre(s) classé(s), '+genreScanStats.unchanged.toLocaleString('fr-FR')+' inchangé(s), '+genreScanStats.errors.toLocaleString('fr-FR')+' erreur(s).'+(unavailable.length?' Source(s) suspendue(s) pour le reste du scan : '+unavailable.join(', ')+'.':'');
     }
   }catch(err){
     let message=err.message||'erreur inconnue';
