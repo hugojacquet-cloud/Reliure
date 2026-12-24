@@ -1136,7 +1136,7 @@ async function runGlobalCoverScan(){
         await waitWhilePaused();if(coverScanStopRequested)break;
         const book=batch[index],raw=getValidBookIsbn(book),isbn13=raw.length===13?raw:isbn10To13(raw);
         const google=googleResults[index]||{cover:'',publisher:'',error:''};
-        const errors=[];if(google.error)errors.push(google.error);if(openLibraryError&&!google.cover)errors.push(openLibraryError);
+        const errors=[];if(google.error&&!/Google Books ignoré après une réponse de quota ou d’accès refusé/i.test(google.error))errors.push(google.error);if(openLibraryError&&!google.cover)errors.push(openLibraryError);
         let result=google.cover?{url:google.cover,source:'Google Books'}:null;
         const openCandidate=openLibraryCovers.get(book.id);
         if(!result&&openCandidate?.url&&await imageUrlAvailable(openCandidate.url,1800))result=openCandidate;
