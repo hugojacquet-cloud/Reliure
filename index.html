@@ -339,6 +339,7 @@ function writeGenreCheckpointLocal(checkpoint,bumpRevision=true){
 }
 async function saveGenreCheckpointCloud(checkpoint){
   if(!accessToken||!metaSheetReady)return false;
+  const previousSyncedAt=checkpoint.cloudSyncedAt||'';
   try{
     checkpoint.cloudSyncError='';
     checkpoint.cloudSyncedAt=new Date().toISOString();
@@ -346,6 +347,7 @@ async function saveGenreCheckpointCloud(checkpoint){
     try{localStorage.setItem(GENRE_SCAN_CHECKPOINT_STORAGE,JSON.stringify(checkpoint));}catch{}
     return true;
   }catch(err){
+    checkpoint.cloudSyncedAt=previousSyncedAt;
     checkpoint.cloudSyncError=String(err?.message||err);
     try{localStorage.setItem(GENRE_SCAN_CHECKPOINT_STORAGE,JSON.stringify(checkpoint));}catch{}
     return false;
@@ -388,7 +390,8 @@ function getGenreScanCheckpoint(){
 function currentGenreQueueIds(checkpoint=null){
   const currentIds=books.map(book=>String(book.id)),currentSet=new Set(currentIds);
   const stored=Array.isArray(checkpoint?.queueIds)?checkpoint.queueIds.map(String):[];
-  const result=stored.filter(id=>currentSet.has(id)),seen=new Set(result);
+  const result=[],seen=new Set();
+  stored.forEach(id=>{if(currentSet.has(id)&&!seen.has(id)){seen.add(id);result.push(id);}});
   currentIds.forEach(id=>{if(!seen.has(id)){seen.add(id);result.push(id);}});
   return result;
 }
