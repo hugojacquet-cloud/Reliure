@@ -1,0 +1,97 @@
+name: Scan des genres Reliure
+
+run-name: "Reliure — scan des genres (position ${{ inputs.start_position }})"
+
+on:
+  workflow_dispatch:
+    inputs:
+      start_position:
+        description: "0 = reprendre le point enregistré ; sinon numéro du prochain livre (1 à N+1)"
+        required: true
+        default: "0"
+        type: string
+      max_books:
+        description: "Nombre maximum de livres pour cette exécution ; 0 = tous les livres restants"
+        required: true
+        default: "0"
+        type: string
+      dry_run:
+        description: "Simulation sans écrire dans Google Sheets"
+        required: true
+        default: true
+        type: boolean
+      retry_errors:
+        description: "Reprendre aussi les livres précédemment bloqués en erreur"
+        required: true
+        default: false
+        type: boolean
+      include_open_library:
+        description: "Inclure Open Library (requêtes limitées ; désactivé par défaut)"
+        required: true
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: reliure-genre-server-scan
+  cancel-in-progress: false
+
+jobs:
+  scan:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    steps:
+      - name: Récupérer Reliure
+        uses: actions/checkout@v7
+        with:
+          ref: main
+
+      - name: Installer Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+
+      - name: Vérifier le moteur de classement
+        run: node scripts/genre-scan.mjs --self-test
+
+      - name: Vérifier la configuration Google
+        shell: bash
+        env:
+          GCP_WORKLOAD_IDENTITY_PROVIDER: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          GCP_SERVICE_ACCOUNT: ${{ vars.GCP_SERVICE_ACCOUNT }}
+        run: |
+          if [[ -z "$GCP_WORKLOAD_IDENTITY_PROVIDER" || -z "$GCP_SERVICE_ACCOUNT" ]]; then
+            echo "::error::Configuration Google absente. Suivre docs/genre-scan-github.md."
+            exit 1
+          fi
+
+      - name: Authentification Google sans clé privée
+        uses: google-github-actions/auth@v3
+        with:
+          workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.GCP_SERVICE_ACCOUNT }}
+          create_credentials_file: true
+
+      - name: Installer Google Cloud CLI
+        uses: google-github-actions/setup-gcloud@v3
+        with:
+          version: ">= 363.0.0"
+
+      - name: Scanner et enregistrer les résultats
+        env:
+          SPREADSHEET_ID: "1UP7IRpCP5YMMM1rmhXBl25dFwCPftAE3LOm6fXnWH0Q"
+          META_SHEET: "Reliure - Données"
+          GOOGLE_BOOKS_API_KEY: ${{ secrets.GOOGLE_BOOKS_API_KEY }}
+          OPENLIBRARY_CONTACT_EMAIL: ${{ vars.OPENLIBRARY_CONTACT_EMAIL }}
+          START_POSITION: ${{ inputs.start_position }}
+          MAX_BOOKS: ${{ inputs.max_books }}
+          DRY_RUN: ${{ inputs.dry_run }}
+          RETRY_ERRORS: ${{ inputs.retry_errors }}
+          INCLUDE_OPEN_LIBRARY: ${{ inputs.include_open_library }}
+          BATCH_SIZE: "20"
+          MAX_RUNTIME_MINUTES: "335"
+        run: node scripts/genre-scan.mjs
