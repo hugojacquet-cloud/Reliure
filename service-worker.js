@@ -1,5 +1,5 @@
-const CACHE_NAME = 'reliure-shell-v33';
-const APP_SHELL = ['./', './index.html', './manifest.webmanifest', './icon.svg', './icon-192.png', './icon-512.png'];
+const CACHE_NAME = 'reliure-shell-v34';
+const APP_SHELL = ['./', './index.html', './isbn-sources.js?v=1', './manifest.webmanifest', './icon.svg', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', event => {
   event.waitUntil(
