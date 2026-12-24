@@ -1108,21 +1108,17 @@ async function executeIsbnSheetMovePlan(plan){
     const count=plan.incomingCounts[targetName];
     if(!count)continue;
     const p=plan.properties[targetName];
-    const startIndex=plan.lastUsed[targetName]+1;
+    const destinationEndIndex=plan.lastUsed[targetName]+1+count;
     const currentRowCount=Number(p.gridProperties?.rowCount)||0;
-    if(startIndex>=currentRowCount){
-      const expandedRowCount=startIndex+count+1;
-      requests.push({updateSheetProperties:{
-        properties:{sheetId:p.sheetId,gridProperties:{rowCount:expandedRowCount}},
-        fields:'gridProperties.rowCount'
+    if(destinationEndIndex>currentRowCount){
+      requests.push({appendDimension:{
+        sheetId:p.sheetId,
+        dimension:'ROWS',
+        length:destinationEndIndex-currentRowCount
       }});
       p.gridProperties=p.gridProperties||{};
-      p.gridProperties.rowCount=expandedRowCount;
+      p.gridProperties.rowCount=destinationEndIndex;
     }
-    requests.push({insertDimension:{
-      range:{sheetId:p.sheetId,dimension:'ROWS',startIndex,endIndex:startIndex+count},
-      inheritFromBefore:false
-    }});
   }
   plan.blocks.forEach(block=>{
     const source=plan.properties[block.sourceSheet],target=plan.properties[block.targetSheet];
