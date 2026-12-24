@@ -351,8 +351,7 @@ function getGenreScanCheckpoint(){
       const lr=Number(local.revision)||0,cr=Number(cloud.revision)||0;
       return lr>cr?local:cr>lr?cloud:(String(local.updatedAt||'')>=String(cloud.updatedAt||'')?local:cloud);
     }
-    const lr=Number(local.revision)||0,cr=Number(cloud.revision)||0;
-    return lr>cr?local:cr>lr?cloud:(String(local.updatedAt||'')>=String(cloud.updatedAt||'')?local:cloud);
+    return String(local.updatedAt||'')>=String(cloud.updatedAt||'')?local:cloud;
   }
   if(local||cloud)return local||cloud;
 
@@ -451,6 +450,7 @@ async function setGenreScanManualPosition(){
   nextCheckpoint.processedIds=queueIds.slice(0,next-1);
   nextCheckpoint.processedCount=next-1;
   nextCheckpoint.total=queueIds.length;
+  nextCheckpoint.cloudSyncProcessedCount=next-1;
   nextCheckpoint.manualPosition=next;
   nextCheckpoint.legacyPositionUnverified=false;
   nextCheckpoint.stats={processed:next-1,updated:0,unchanged:0,errors:0};
@@ -1346,7 +1346,7 @@ async function runGenreScan(){
   const requestIntervals={googleBooks:500,openLibrary:1100,bnf:600};
   const nextRequestAt={googleBooks:0,openLibrary:0,bnf:0};
   const requestQueues={googleBooks:Promise.resolve(),openLibrary:Promise.resolve(),bnf:Promise.resolve()};
-  let pending=[],inFlightPending=[],nextIndex=0,fatalError=null,saveFailure=null,saveChain=Promise.resolve();
+  let pending=[],inFlightPending=[],nextIndex=0,fatalError=null,saveFailure=null,saveChain=Promise.resolve(),cloudSyncChain=Promise.resolve();
   const waitPaused=async()=>{while(genreScanPaused&&!genreScanStopRequested){if(status)status.textContent='Scan en pause. Les recherches déjà lancées se terminent ; aucune nouvelle recherche ne démarre.';await sleep(350);}};
   const writeCheckpoint=()=>{
     const byId=new Map();
@@ -1362,10 +1362,23 @@ async function runGenreScan(){
     writeGenreCheckpointLocal(checkpoint,true);
     renderGenreScanCheckpointStatus();
   };
-  const syncCheckpointCloud=async()=>{
-    const saved=await saveGenreCheckpointCloud(checkpoint);
-    if(!saved&&status)status.textContent='Progression locale sauvegardée. Copie Google Sheets en échec : '+(checkpoint.cloudSyncError||'erreur inconnue')+'. Le scan continue.';
-    return saved;
+  let lastCloudSyncProcessed=Number(checkpoint.cloudSyncProcessedCount);
+  if(!Number.isFinite(lastCloudSyncProcessed)||lastCloudSyncProcessed>processedSet.size)lastCloudSyncProcessed=processedSet.size;
+  const syncCheckpointCloud=()=>{
+    const operation=cloudSyncChain.then(async()=>{
+      const previous=Number(checkpoint.cloudSyncProcessedCount)||0;
+      checkpoint.cloudSyncProcessedCount=processedSet.size;
+      const saved=await saveGenreCheckpointCloud(checkpoint);
+      if(saved)lastCloudSyncProcessed=processedSet.size;
+      else{
+        checkpoint.cloudSyncProcessedCount=previous;
+        try{writeGenreCheckpointLocal(checkpoint,false);}catch{}
+        if(status)status.textContent='Progression locale sauvegardée. Copie Google Sheets en échec : '+(checkpoint.cloudSyncError||'erreur inconnue')+'. Le scan continue.';
+      }
+      return saved;
+    });
+    cloudSyncChain=operation.catch(()=>false);
+    return operation;
   };
   const savePending=async(force=false)=>{
     const operation=saveChain.then(async()=>{
@@ -1439,7 +1452,7 @@ async function runGenreScan(){
       errors:outcomes.filter(item=>item.error).map(item=>item.error)
     };
   };
-  const markProcessed=(book,metrics)=>{
+  const markProcessed=async(book,metrics)=>{
     const id=String(book.id);
     if(!processedSet.has(id)){
       processedSet.add(id);
@@ -1451,6 +1464,7 @@ async function runGenreScan(){
     genreScanStats.errors+=metrics.errors;
     writeCheckpoint();
     renderGenreScanProgress();
+    if(processedSet.size-lastCloudSyncProcessed>=30)await syncCheckpointCloud();
   };
   const processBook=async book=>{
     const metrics={updated:0,unchanged:0,errors:0};
@@ -1465,7 +1479,7 @@ async function runGenreScan(){
       else metrics.unchanged++;
       if(result.errors.length)metrics.errors++;
     }
-    markProcessed(book,metrics);
+    await markProcessed(book,metrics);
     if(status)status.textContent='Traités '+genreScanStats.processed+'/'+genreScanStats.total+' — '+book.title+(book.genres?.length?' · '+book.genres.join(', '):' · aucune catégorie reconnue');
     if(pending.length>=30)await savePending(false);
   };
