@@ -1713,7 +1713,7 @@ function renderGoogleBooksKeyStatus(){
 function saveGoogleBooksApiKey(){
   const input=document.getElementById('google-books-api-key'),raw=String(input?.value||'').trim();
   if(!raw){toast('Colle au moins une clé API Google Books.');return;}
-  const keys=[...new Set(raw.split(/[\\s,;]+/).map(value=>value.trim()).filter(Boolean))];
+  const keys=[...new Set(raw.split(/[\s,;]+/).map(value=>value.trim()).filter(Boolean))];
   const invalid=keys.filter(key=>key.length<20||key.length>200||!/^[A-Za-z0-9_-]+$/.test(key));
   if(invalid.length){toast(invalid.length+' clé(s) au format invalide. Vérifie les lignes saisies.');return;}
   try{
@@ -1889,6 +1889,7 @@ async function fetchOpenLibraryJson(url,timeoutMs=12000){
   throw lastError||new Error(message);
 }
 async function googleCoverLookup(book){
+  if(!getGoogleBooksApiKey())return {cover:'',publisher:'',error:'Toutes les clés Google Books ont atteint leur quota pour cette session.'};
   const isbn=getValidBookIsbn(book),isbn13=isbn.length===13?isbn:isbn10To13(isbn),queryIsbn=isbn13||isbn;
   try{
     const url='https://www.googleapis.com/books/v1/volumes?q=isbn:'+encodeURIComponent(queryIsbn)+'&maxResults=1';
