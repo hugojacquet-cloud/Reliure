@@ -1004,6 +1004,35 @@ function renderCoverScanErrors(){
   });
   list.replaceChildren(fragment);
 }
+function getGoogleBooksApiKey(){
+  try{return String(localStorage.getItem(GOOGLE_BOOKS_API_KEY_STORAGE)||'').trim();}catch{return '';}
+}
+function googleBooksApiUrl(url){
+  const key=getGoogleBooksApiKey();
+  if(!key)return url;
+  const target=new URL(url);target.searchParams.set('key',key);return target.toString();
+}
+function renderGoogleBooksKeyStatus(){
+  const status=document.getElementById('google-books-key-status');
+  if(!status)return;
+  status.textContent=getGoogleBooksApiKey()
+    ?'Clé enregistrée sur cet appareil (validité non encore vérifiée).'
+    :'Aucune clé configurée. Google Books sera ignoré jusqu’à sa configuration.';
+}
+function saveGoogleBooksApiKey(){
+  const input=document.getElementById('google-books-api-key'),key=String(input?.value||'').trim();
+  if(!key){toast('Colle une clé API Google Books avant de l’enregistrer.');return;}
+  if(key.length<20||key.length>200||!/^[A-Za-z0-9_-]+$/.test(key)){toast('Format de clé API non reconnu. Vérifie la clé copiée depuis Google Cloud.');return;}
+  try{localStorage.setItem(GOOGLE_BOOKS_API_KEY_STORAGE,key);}
+  catch{toast('Impossible d’enregistrer la clé dans ce navigateur.');return;}
+  if(input)input.value='';
+  renderGoogleBooksKeyStatus();toast('Clé Google Books enregistrée sur cet appareil.');
+}
+function clearGoogleBooksApiKey(){
+  try{localStorage.removeItem(GOOGLE_BOOKS_API_KEY_STORAGE);}catch{}
+  const input=document.getElementById('google-books-api-key');if(input)input.value='';
+  renderGoogleBooksKeyStatus();toast('Clé Google Books effacée de cet appareil.');
+}
 function renderCoverScanProgress(){
   renderCoverScanErrors();
   const bar=document.getElementById('cover-scan-progress'),status=document.getElementById('cover-scan-status'),counts=document.getElementById('cover-scan-counts');
