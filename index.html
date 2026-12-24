@@ -92,7 +92,7 @@
 <body>
 <div class="app">
 <aside class="sidebar" id="sidebar">
-  <div class="brand"><div class="brand-mark">R</div><div><div class="brand-name">Reliure</div><div class="brand-sub">Bibliothèque personnelle</div><div class="brand-version">Version 1.4.19 · 24/12/2026</div></div></div>
+  <div class="brand"><div class="brand-mark">R</div><div><div class="brand-name">Reliure</div><div class="brand-sub">Bibliothèque personnelle</div><div class="brand-version">Version 1.4.20 · 24/12/2026</div></div></div>
   <div class="nav-label">Ma collection</div>
   <button class="nav-item active" data-page="library"><span class="nav-icon">▤</span> Tous les livres <span class="nav-count" id="side-total">0</span></button>
   <button class="nav-item" data-page="reading"><span class="nav-icon">◷</span> En cours de lecture <span class="nav-count" id="side-reading">0</span></button>
@@ -206,7 +206,7 @@
       <button class="danger-btn" type="button" id="isbn-match-retry-errors" disabled>Relancer les erreurs</button>
     </div>
     <div class="isbn-match-results" id="isbn-match-results"></div>
-    <p class="maintenance-note">Les scores mesurent la similarité du titre et de l’auteur : ce ne sont pas des probabilités. Le Sudoc est interrogé au maximum à raison d’une requête par seconde. Les propositions Nudger reposent sur le titre seul, car son export ne contient pas les auteurs. Garde Reliure ouverte pendant le traitement.</p>
+    <p class="maintenance-note">Les scores mesurent la similarité du titre et de l’auteur : ce ne sont pas des probabilités. Le Sudoc est interrogé au maximum à raison d’une requête par seconde ; s’il est bloqué par le navigateur, cette limite est signalée une seule fois et les recherches concernées restent partielles. Open Library est réessayé automatiquement en cas d’incident réseau. Les propositions Nudger reposent sur le titre seul, car son export ne contient pas les auteurs. Garde Reliure ouverte pendant le traitement.</p>
   </div>
 
   <div class="panel isbn-match-panel">
@@ -254,7 +254,7 @@
 <input type="file" id="import-file" accept="application/json,.json" hidden>
 <script src="https://accounts.google.com/gsi/client"></script>
 <script src="https://unpkg.com/@zxing/library@0.21.3/umd/index.min.js"></script>
-<script src="./isbn-sources.js?v=1"></script>
+<script src="./isbn-sources.js?v=2"></script>
 <script>
 const CONFIG={
   GOOGLE_CLIENT_ID:'321621199281-mat2r5rkt2jfv6bbkhrpsguh2fk6smp0.apps.googleusercontent.com',
@@ -1946,7 +1946,7 @@ async function searchOpenLibraryMatches(book){
   url.searchParams.set('author',String(book.author||'').trim());
   url.searchParams.set('fields','key,title,author_name,isbn,publisher,language,first_publish_year,cover_i');
   url.searchParams.set('limit','12');url.searchParams.set('lang','fr');
-  const data=await fetchJsonWithTimeout(url.toString(),10000),out=[];
+  const data=await fetchOpenLibraryJson(url.toString(),12000),out=[];
   for(const doc of data.docs||[]){
     const isbn=bestIsbnIdentifier(doc.isbn||[]);
     if(!isbn)continue;
@@ -2033,14 +2033,16 @@ async function findIsbnMatchesForBook(book){
   }
   if(!best.length||best[0].score<92){
     try{candidates.push(...await searchSudocMatches(book));}
-    catch(err){errors.push('Sudoc : '+(err.message||'erreur'));}
+    catch(err){
+      if(!sudocUnavailableReason)errors.push('Sudoc : '+(err.message||'erreur'));
+    }
     best=mergeIsbnCandidates(candidates);
   }
   if(!best.length||best[0].score<90){
     try{candidates.push(...await searchBnfMatches(book));best=mergeIsbnCandidates(candidates);}
     catch(err){errors.push('BnF : '+(err.message||'erreur'));}
   }
-  return {candidates:best,errors};
+  return {candidates:best,errors,incomplete:!sudocAvailable};
 }
 function bookHasValidIsbn(book){return [book?.isbn13,book?.isbn,book?.isbn10].some(isbnChecksumValid);}
 function isbnMatchQueue(retry=false){
@@ -2189,6 +2191,7 @@ async function runIsbnMatchScan(onlyErrors=false){
   const baseQueue=isbnMatchQueue(retry);
   const queue=onlyErrors?baseQueue.filter(book=>String(book.isbnSearchResult||'').toLowerCase().startsWith('erreur')):baseQueue;
   if(!queue.length){toast('Aucun livre sans ISBN avec titre et auteur à rechercher.');renderIsbnMatchSummary();return;}
+  sudocAvailable=true;sudocUnavailableReason='';sudocFailureReported=false;
   isbnMatchRunning=true;isbnMatchPaused=false;isbnMatchStopRequested=false;
   isbnMatchStats={total:queue.length,processed:0,proposed:0,high:0,missing:0,errors:0};
   const status=document.getElementById('isbn-match-status');let pending=[];
@@ -2206,8 +2209,10 @@ async function runIsbnMatchScan(onlyErrors=false){
       if(result.candidates.length){
         book.isbnSearchResult='propositions';isbnMatchStats.proposed++;
         if(result.candidates[0].score>=90)isbnMatchStats.high++;
-      }else if(result.errors.length){
-        book.isbnSearchResult='erreur : '+result.errors.join(' ; ').slice(0,450);isbnMatchStats.errors++;
+      }else if(result.errors.length||result.incomplete){
+        const details=[...result.errors];
+        if(result.incomplete)details.push('recherche partielle : Sudoc inaccessible depuis ce navigateur ; absence d’ISBN non confirmée');
+        book.isbnSearchResult='erreur : '+details.join(' ; ').slice(0,450);isbnMatchStats.errors++;
       }else{
         book.isbnSearchResult='introuvable';isbnMatchStats.missing++;
       }
@@ -2218,11 +2223,14 @@ async function runIsbnMatchScan(onlyErrors=false){
       if(i<queue.length-1)await sleep(1100);
     }
     if(pending.length)await savePending();
-    if(status)status.textContent=isbnMatchStopRequested
-      ?'Recherche arrêtée. Les propositions traitées ont été enregistrées ; relance-la pour continuer.'
-      :isbnMatchStats.processed===isbnMatchStats.total
-        ?'Recherche terminée. Les propositions restent à valider manuellement.'
-        :'Recherche interrompue. Les résultats traités ont été enregistrés ; relance-la pour continuer.';
+    if(status){
+      const completion=isbnMatchStopRequested
+        ?'Recherche arrêtée. Les propositions traitées ont été enregistrées ; relance-la pour continuer.'
+        :isbnMatchStats.processed===isbnMatchStats.total
+          ?'Recherche terminée. Les propositions restent à valider manuellement.'
+          :'Recherche interrompue. Les résultats traités ont été enregistrés ; relance-la pour continuer.';
+      status.textContent=completion+(sudocUnavailableReason?' '+sudocUnavailableReason+' Les livres sans proposition sont classés en recherche partielle, pas comme introuvables.':'');
+    }
   }catch(err){
     let message=err.message||'Erreur inconnue';
     try{await savePending();}catch(saveErr){message+=' ; sauvegarde impossible : '+(saveErr.message||saveErr);}
@@ -2367,7 +2375,7 @@ document.getElementById('stop-scanner').onclick=stopBarcodeScanner;
 document.getElementById('scanner-manual').onclick=()=>{stopBarcodeScanner();closeModal('scanner-modal');document.getElementById('book-isbn').focus()};
 document.querySelectorAll('[data-close="scanner-modal"]').forEach(b=>b.addEventListener('click',stopBarcodeScanner));
 document.getElementById('scanner-modal').addEventListener('click',e=>{if(e.target.id==='scanner-modal')stopBarcodeScanner()});
-setupInstallPrompt();if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('./service-worker.js?v=35',{updateViaCache:'none'}).then(reg=>reg.update()).catch(err=>console.warn('Actualisation du cache Reliure impossible :',err)));
+setupInstallPrompt();if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('./service-worker.js?v=36',{updateViaCache:'none'}).then(reg=>reg.update()).catch(err=>console.warn('Actualisation du cache Reliure impossible :',err)));
 setConnectionLabel('Non connecté',false);updateCounts();renderSidebarGroups();renderBooks();renderGroups();renderMaintenance();restoreGoogleSession();
 </script>
 </body>
