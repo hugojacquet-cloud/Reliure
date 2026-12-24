@@ -94,7 +94,7 @@
 <body>
 <div class="app">
 <aside class="sidebar" id="sidebar">
-  <div class="brand"><div class="brand-mark">R</div><div><div class="brand-name">Reliure</div><div class="brand-sub">Bibliothèque personnelle</div><div class="brand-version">Version 1.4.27 · 24/12/2026</div></div></div>
+  <div class="brand"><div class="brand-mark">R</div><div><div class="brand-name">Reliure</div><div class="brand-sub">Bibliothèque personnelle</div><div class="brand-version">Version 1.4.28 · 24/12/2026</div></div></div>
   <div class="nav-label">Ma collection</div>
   <button class="nav-item active" data-page="library"><span class="nav-icon">▤</span> Tous les livres <span class="nav-count" id="side-total">0</span></button>
   <button class="nav-item" data-page="reading"><span class="nav-icon">◷</span> En cours de lecture <span class="nav-count" id="side-reading">0</span></button>
@@ -1234,14 +1234,17 @@ async function runGenreScan(){
   };
   const applyPendingUpdates=async()=>{
     const saved=Array.isArray(checkpoint.pendingUpdates)?checkpoint.pendingUpdates:[];
-    for(const item of saved){
+    const updates=saved.map(item=>{
       const book=books.find(candidate=>candidate.id===item.id);
       if(!book)throw new Error('Le point de reprise contient un livre introuvable : '+String(item.id)+'. Aucune nouvelle recherche n’a été lancée.');
+      return {book,item};
+    });
+    updates.forEach(({book,item})=>{
       book.genre=String(item.genre||'');
       book.genres=Array.isArray(item.genres)?item.genres.slice():[];
       book.genreSource=String(item.genreSource||'');
       dirtyBooks.add(book.id);pending.push(book);
-    }
+    });
     if(pending.length)await savePending(true);
   };
   const worker=async()=>{
@@ -1257,10 +1260,10 @@ async function runGenreScan(){
     }
   };
   try{
-    writeCheckpoint();
     if(status)status.textContent='Démarrage : reprise après '+startIndex.toLocaleString('fr-FR')+' livre(s), jusqu’à '+concurrency+' recherches simultanées. Le point de reprise est enregistré sur cet appareil.';
     renderGenreScanUI();
     await applyPendingUpdates();
+    writeCheckpoint();
     if(startIndex<queue.length)await Promise.all(Array.from({length:concurrency},()=>worker()));
     await savePending(true);
     if(fatalError)throw fatalError;
@@ -2801,7 +2804,7 @@ document.getElementById('stop-scanner').onclick=stopBarcodeScanner;
 document.getElementById('scanner-manual').onclick=()=>{stopBarcodeScanner();closeModal('scanner-modal');document.getElementById('book-isbn').focus()};
 document.querySelectorAll('[data-close="scanner-modal"]').forEach(b=>b.addEventListener('click',stopBarcodeScanner));
 document.getElementById('scanner-modal').addEventListener('click',e=>{if(e.target.id==='scanner-modal')stopBarcodeScanner()});
-initIsbnSourceSettings();initGenreSourceSettings();setupInstallPrompt();if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('./service-worker.js?v=43',{updateViaCache:'none'}).then(reg=>reg.update()).catch(err=>console.warn('Actualisation du cache Reliure impossible :',err)));
+initIsbnSourceSettings();initGenreSourceSettings();setupInstallPrompt();if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('./service-worker.js?v=44',{updateViaCache:'none'}).then(reg=>reg.update()).catch(err=>console.warn('Actualisation du cache Reliure impossible :',err)));
 setConnectionLabel('Non connecté',false);updateCounts();renderSidebarGroups();renderBooks();renderGroups();renderMaintenance();restoreGoogleSession();
 </script>
 </body>
