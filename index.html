@@ -81,7 +81,7 @@
 <body>
 <div class="app">
 <aside class="sidebar" id="sidebar">
-  <div class="brand"><div class="brand-mark">R</div><div><div class="brand-name">Reliure</div><div class="brand-sub">Bibliothèque personnelle</div><div class="brand-version">Version 1.4.5 · 24/12/2026</div></div></div>
+  <div class="brand"><div class="brand-mark">R</div><div><div class="brand-name">Reliure</div><div class="brand-sub">Bibliothèque personnelle</div><div class="brand-version">Version 1.4.6 · 24/12/2026</div></div></div>
   <div class="nav-label">Ma collection</div>
   <button class="nav-item active" data-page="library"><span class="nav-icon">▤</span> Tous les livres <span class="nav-count" id="side-total">0</span></button>
   <button class="nav-item" data-page="reading"><span class="nav-icon">◷</span> En cours de lecture <span class="nav-count" id="side-reading">0</span></button>
@@ -1010,22 +1010,23 @@ async function classifyBooksByIsbn(){
     while(groups.some(group=>group.id===id))id=base+'-'+index++;
     return id;
   };
-  let groupsChanged=false;
+  const groupsToCreate=[];
   if(!triGroup){
     triGroup={id:createUniqueId('g-a-trier'),name:'À trier',icon:'⌕',color:'#b59a58',description:'Livres sans ISBN valide.'};
-    groups.push(triGroup);groupsChanged=true;
+    groupsToCreate.push(triGroup);
   }
   if(!sortedGroup){
     sortedGroup={id:createUniqueId('g-trie'),name:'Trié',icon:'✓',color:'#365e4b',description:'Livres avec ISBN valide.'};
-    groups.push(sortedGroup);groupsChanged=true;
+    groupsToCreate.push(sortedGroup);
   }
+  const groupsChanged=groupsToCreate.length>0;
   const withIsbn=books.filter(bookHasValidIsbn).length;
   const withoutIsbn=books.length-withIsbn;
   const status=document.getElementById('isbn-group-status');
   if(!confirm('Classer les '+books.length.toLocaleString('fr-FR')+' livres ?\n\n'+withIsbn.toLocaleString('fr-FR')+' avec ISBN valide → « Trié »\n'+withoutIsbn.toLocaleString('fr-FR')+' sans ISBN valide → « À trier »\n\nLes autres groupes personnels seront conservés.'))return;
 
   isbnGroupClassificationRunning=true;
-  if(groupsChanged)groupsDirty=true;
+  if(groupsChanged){groups.push(...groupsToCreate);groupsDirty=true;}
   const changed=[];
   try{
     if(status)status.textContent='Préparation du classement des '+books.length.toLocaleString('fr-FR')+' livres…';
