@@ -302,6 +302,14 @@ const DEFAULT_GENRE_SCAN_SOURCES={googleBooks:true,openLibrary:true,bnf:true};
 const GENRE_SCAN_CHECKPOINT_STORAGE='reliure_genre_scan_checkpoint_v4';
 const GENRE_SCAN_CLOUD_CHECKPOINT_KEY='__genre_scan_checkpoint_v4';
 const GENRE_SCAN_LEGACY_KEYS=['reliure_genre_scan_checkpoint_v3','reliure_genre_scan_checkpoint_v2'];
+function genreScanQueueSignature(queue){
+  let hash=2166136261;
+  for(const book of queue){
+    const value=[book.id,book.sourceSheet,book.title,book.author].map(part=>String(part||'')).join('|')+'\n';
+    for(let i=0;i<value.length;i++){hash^=value.charCodeAt(i);hash=Math.imul(hash,16777619);}
+  }
+  return (hash>>>0).toString(16).padStart(8,'0');
+}
 function genreScanRunId(){
   return 'genre-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,10);
 }
