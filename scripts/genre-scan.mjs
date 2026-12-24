@@ -225,7 +225,7 @@ function bestGenreRecord(matches) {
 function getAccessToken(force = false) {
   if (!force && accessToken && Date.now() < accessTokenExpiresAt) return accessToken;
   try {
-    accessToken = execFileSync("gcloud", ["auth", "application-default", "print-access-token", "--quiet"], {
+    accessToken = execFileSync("gcloud", ["auth", "application-default", "print-access-token", "--scopes=https://www.googleapis.com/auth/spreadsheets", "--quiet"], {
       encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], timeout: 30000
     }).trim();
   } catch {
