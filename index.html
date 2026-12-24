@@ -81,7 +81,7 @@
 <body>
 <div class="app">
 <aside class="sidebar" id="sidebar">
-  <div class="brand"><div class="brand-mark">R</div><div><div class="brand-name">Reliure</div><div class="brand-sub">Bibliothèque personnelle</div><div class="brand-version">Version 1.4.8 · 24/12/2026</div></div></div>
+  <div class="brand"><div class="brand-mark">R</div><div><div class="brand-name">Reliure</div><div class="brand-sub">Bibliothèque personnelle</div><div class="brand-version">Version 1.4.9 · 24/12/2026</div></div></div>
   <div class="nav-label">Ma collection</div>
   <button class="nav-item active" data-page="library"><span class="nav-icon">▤</span> Tous les livres <span class="nav-count" id="side-total">0</span></button>
   <button class="nav-item" data-page="reading"><span class="nav-icon">◷</span> En cours de lecture <span class="nav-count" id="side-reading">0</span></button>
@@ -243,7 +243,7 @@ let isbnMatchRunning=false,isbnMatchPaused=false,isbnMatchStopRequested=false,is
 let isbnGroupClassificationRunning=false;
 const DEFAULT_GROUPS=[{id:'g-tri',name:'À trier',icon:'⌕',color:'#b59a58',description:'Entrées de l’onglet « A TRIER » du classeur.'}];
 function setConnectionLabel(label,connected=false){const el=document.getElementById('connection-label'),btn=document.getElementById('connect-btn');if(el)el.textContent=label;if(btn)btn.textContent=connected?'Déconnexion':'Connexion Google';}
-function googleApi(path,options={}){if(!accessToken)throw new Error('Connexion Google requise.');return fetch('https://sheets.googleapis.com/v4/'+path,{...options,headers:{Authorization:'Bearer '+accessToken,'Content-Type':'application/json',...(options.headers||{})}}).then(async r=>{let data={};try{data=await r.json()}catch{}if(!r.ok){if(r.status===401){sessionStorage.removeItem('reliure_auth');accessToken=null;accessTokenExpiresAt=0;setConnectionLabel('Session Google expirée',false)}const msg=data?.error?.message||('Erreur Google Sheets ('+r.status+')');throw new Error(msg)}return data})}
+function googleApi(path,options={}){if(!accessToken)throw new Error('Connexion Google requise.');return fetch('https://sheets.googleapis.com/v4/'+path,{...options,cache:'no-store',headers:{Authorization:'Bearer '+accessToken,'Content-Type':'application/json',...(options.headers||{})}}).then(async r=>{let data={};try{data=await r.json()}catch{}if(!r.ok){if(r.status===401){sessionStorage.removeItem('reliure_auth');accessToken=null;accessTokenExpiresAt=0;setConnectionLabel('Session Google expirée',false)}const msg=data?.error?.message||('Erreur Google Sheets ('+r.status+')');throw new Error(msg)}return data})}
 function valuesPath(range){return 'spreadsheets/'+CONFIG.SPREADSHEET_ID+'/values/'+encodeURIComponent(range)}
 async function readValues(range){const d=await googleApi(valuesPath(range));return d.values||[]}
 async function updateValues(range,values){return googleApi(valuesPath(range)+'?valueInputOption=RAW',{method:'PUT',body:JSON.stringify({values})})}
@@ -1231,17 +1231,34 @@ async function classifyBooksByIsbn(){
     if(status)status.textContent=finalPlan.movesCount
       ?'Déplacement atomique de '+finalPlan.movesCount.toLocaleString('fr-FR')+' ligne(s) complètes…'
       :'Aucune ligne à déplacer. Actualisation de la bibliothèque…';
+    const plannedMoveCount=finalPlan.movesCount;
+    const expectedIds=finalPlan.allBooks.map(book=>book.id).sort();
     await executeIsbnSheetMovePlan(finalPlan);
     moveCompleted=true;
-    if(status)status.textContent='Réorganisation terminée : '+withIsbn.toLocaleString('fr-FR')+' livre(s) dans « Bibliothèque » et '+withoutIsbn.toLocaleString('fr-FR')+' dans « A TRIER ».';
     await load(true);
-    toast('Onglets réorganisés selon la validité des ISBN.');
+    const verifiedPlan=await buildIsbnSheetMovePlan();
+    const verifiedIds=verifiedPlan.allBooks.map(book=>book.id).sort();
+    if(expectedIds.length!==verifiedIds.length||expectedIds.some((id,index)=>id!==verifiedIds[index])){
+      throw new Error('Contrôle après écriture impossible : le nombre ou les identifiants des livres diffèrent. Aucune réussite n’est confirmée.');
+    }
+    if(verifiedPlan.movesCount){
+      throw new Error('Contrôle après écriture : '+verifiedPlan.moveToLibrary.toLocaleString('fr-FR')+' ligne(s) restent à déplacer vers « Bibliothèque » et '+verifiedPlan.moveToTriage.toLocaleString('fr-FR')+' vers « A TRIER ». Aucune réussite n’est confirmée.');
+    }
+    const verifiedLibrary=verifiedPlan.allBooks.filter(book=>book.sourceSheet==='Bibliothèque').length;
+    const verifiedTriage=verifiedPlan.allBooks.filter(book=>book.sourceSheet==='A TRIER').length;
+    if(status)status.textContent=plannedMoveCount
+      ?'Réorganisation vérifiée : '+verifiedLibrary.toLocaleString('fr-FR')+' livre(s) dans « Bibliothèque » et '+verifiedTriage.toLocaleString('fr-FR')+' dans « A TRIER ».'
+      :'Contrôle vérifié : aucun déplacement nécessaire. '+verifiedLibrary.toLocaleString('fr-FR')+' livre(s) dans « Bibliothèque » et '+verifiedTriage.toLocaleString('fr-FR')+' dans « A TRIER ».';
+    toast(plannedMoveCount?'Onglets réorganisés et vérifiés.':'Classement déjà conforme ; aucun déplacement nécessaire.');
   }catch(err){
     if(!groupPhaseComplete){
       changedBooks.forEach(book=>dirtyBooks.add(book.id));
       if(groupsChanged&&!groupsSaved)groupsDirty=true;
     }
-    if(status)status.textContent='Réorganisation interrompue : '+(err.message||'erreur inconnue')+'. Les lignes sources ne sont supprimées qu’au cours de la même opération atomique que leur déplacement. Vérifie les enregistrements en attente avant de réessayer.';
+    const recovery=moveCompleted
+      ?'Le déplacement a été transmis, mais le contrôle final n’a pas abouti. Ne relance pas avant inspection des deux onglets.'
+      :'Les lignes sources ne sont supprimées qu’au cours de la même opération atomique que leur déplacement. Vérifie les enregistrements en attente avant de réessayer.';
+    if(status)status.textContent='Réorganisation interrompue : '+(err.message||'erreur inconnue')+'. '+recovery;
     toast('Réorganisation impossible : '+(err.message||'erreur inconnue'));
   }finally{
     isbnGroupClassificationRunning=false;
