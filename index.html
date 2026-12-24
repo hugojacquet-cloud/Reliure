@@ -1185,7 +1185,11 @@ async function runGlobalCoverScan(){
   coverScanRunning=true;coverScanPaused=false;coverScanStopRequested=false;
   coverScanStats={total:queue.length,processed:0,found:0,missing:0,retry:0,errors:0};
   const status=document.getElementById('cover-scan-status');
-  let pending=[],googleEnabled=!!getGoogleBooksApiKey(),openLibraryEnabled=true,openLibraryUnavailableReason='',openLibraryPauseMessage='';
+  let pending=[];
+  let googleEnabled=!!getGoogleBooksApiKey();
+  let googleUnavailableReason=googleEnabled?'':'Google Books : clé API non configurée.';
+  let googlePauseMessage='';
+  let openLibraryEnabled=true,openLibraryUnavailableReason='',openLibraryPauseMessage='';
   const batchSize=20;
   const waitWhilePaused=async()=>{
     while(coverScanPaused&&!coverScanStopRequested){
@@ -1199,7 +1203,7 @@ async function runGlobalCoverScan(){
     await persistMetadataBooksInBatches(batch,status,10);
   };
   try{
-    if(status)status.textContent='Préparation du scan : '+queue.length.toLocaleString('fr-FR')+' livres à examiner.'+(googleEnabled?'':' Clé Google Books absente : cette source sera ignorée.');
+    if(status)status.textContent='Préparation du scan : '+queue.length.toLocaleString('fr-FR')+' livres à examiner.'+(googleEnabled?'':' Clé Google Books absente : cette source sera ignorée et les livres non couverts seront marqués « à réessayer ».');
     renderCoverScanProgress();
     for(let offset=0;offset<queue.length;offset+=batchSize){
       await waitWhilePaused();if(coverScanStopRequested)break;
@@ -1211,21 +1215,27 @@ async function runGlobalCoverScan(){
         googleResults=await mapCoverBatch(batch,async book=>{
           if(googleStopped)return {cover:'',publisher:'',error:'Google Books ignoré après une réponse de quota ou d’accès refusé.'};
           const result=await googleCoverLookup(book);
-          if(/HTTP (403|429)/.test(result.error||''))googleStopped=true;
+          if(result.error)googleStopped=true;
           else await sleep(650);
           return result;
         },1);
-        if(googleStopped||googleResults.some(result=>/HTTP (403|429)/.test(result.error||'')))googleEnabled=false;
+        if(googleStopped){
+          googleEnabled=false;
+          const trigger=googleResults.find(result=>result.error&&!/Google Books ignoré après une réponse de quota ou d’accès refusé/i.test(result.error));
+          googleUnavailableReason=trigger?.error||'Google Books : source indisponible.';
+          googlePauseMessage='Google Books a été suspendue après une erreur ('+googleUnavailableReason+'). Les livres sans couverture seront marqués « à réessayer ».';
+        }
       }else{
         googleResults=batch.map(()=>({cover:'',publisher:'',error:''}));
       }
+      const googleUnavailableForBatch=!googleEnabled&&!!googleUnavailableReason;
       const missingFromGoogle=batch.filter((book,index)=>!googleResults[index]?.cover);
-      let openLibraryCovers=new Map(),openLibraryError='',openLibraryUnavailableForBatch=false;
+      let openLibraryCovers=new Map(),openLibraryUnavailableForBatch=false;
       if(missingFromGoogle.length&&openLibraryEnabled){
         if(status)status.textContent='Lot '+batchNumber+'/'+batchCount+' — recherche groupée Open Library ('+missingFromGoogle.length+' ISBN)…';
         try{openLibraryCovers=await openLibraryBatchLookup(missingFromGoogle);}
         catch(err){
-          openLibraryError='Open Library : '+(err.message||'erreur réseau');
+          const openLibraryError='Open Library : '+(err.message||'erreur réseau');
           openLibraryUnavailableForBatch=true;
           openLibraryEnabled=false;
           openLibraryUnavailableReason=openLibraryError;
@@ -1252,9 +1262,12 @@ async function runGlobalCoverScan(){
         if(result){
           book.cover=result.url;book.coverSource=result.source;book.coverRetrievedAt=localDateStamp();
           book.coverScanResult='trouvée : '+result.source;coverScanStats.found++;
-        }else if(openLibraryUnavailableForBatch&&!google.cover){
-          const retryReasons=[openLibraryUnavailableReason,...errors].filter(Boolean);
-          if(google.error&&!/Google Books ignoré après une réponse de quota ou d’accès refusé/i.test(google.error))retryReasons.push(google.error);
+        }else if((openLibraryUnavailableForBatch||googleUnavailableForBatch)&&!google.cover){
+          const retryReasons=[
+            openLibraryUnavailableForBatch?openLibraryUnavailableReason:'',
+            googleUnavailableForBatch?googleUnavailableReason:'',
+            ...errors
+          ].filter(Boolean);
           book.coverScanResult='à réessayer : '+[...new Set(retryReasons)].join(' ; ').slice(0,450);
           coverScanStats.retry++;
         }else if(errors.length){
@@ -1264,7 +1277,7 @@ async function runGlobalCoverScan(){
         }
         dirtyBooks.add(book.id);pending.push(book);coverScanStats.processed++;
         renderCoverScanProgress();
-        if(status)status.textContent='Traités '+coverScanStats.processed+'/'+coverScanStats.total+' — '+(book.title||raw)+(result?' · couverture via '+result.source:openLibraryUnavailableForBatch&&!google.cover?' · à réessayer après indisponibilité Open Library':errors.length?' · '+errors[0]:' · aucune couverture trouvée');
+        if(status)status.textContent='Traités '+coverScanStats.processed+'/'+coverScanStats.total+' — '+(book.title||raw)+(result?' · couverture via '+result.source:(openLibraryUnavailableForBatch||googleUnavailableForBatch)?' · à réessayer après indisponibilité d’une source':errors.length?' · '+errors[0]:' · aucune couverture trouvée');
         if(pending.length>=10)await savePending();
       }
       if(pending.length)await savePending();
@@ -1277,8 +1290,8 @@ async function runGlobalCoverScan(){
       :coverScanStats.processed===coverScanStats.total
         ?'Scan terminé. Les couvertures trouvées et les résultats négatifs ont été enregistrés.'
         :'Scan interrompu. Les résultats traités ont été enregistrés ; relance-le pour continuer.';
+    if(googlePauseMessage&&status)status.textContent+=' '+googlePauseMessage;
     if(openLibraryPauseMessage&&status)status.textContent+=' '+openLibraryPauseMessage;
-    if(!getGoogleBooksApiKey()&&status)status.textContent+=' Google Books n’a pas été interrogé : aucune clé API configurée.';
     if(coverScanStats.retry&&status)status.textContent+=' '+coverScanStats.retry.toLocaleString('fr-FR')+' livre(s) pourront être retentés au prochain scan.';
   }catch(err){
     let message=err.message||'Erreur inconnue';
