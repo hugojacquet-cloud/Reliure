@@ -86,7 +86,7 @@ jobs:
           SPREADSHEET_ID: "1UP7IRpCP5YMMM1rmhXBl25dFwCPftAE3LOm6fXnWH0Q"
           META_SHEET: "Reliure - Données"
           GOOGLE_BOOKS_API_KEY: ${{ secrets.GOOGLE_BOOKS_API_KEY }}
-          OPENLIBRARY_CONTACT_EMAIL: ${{ vars.OPENLIBRARY_CONTACT_EMAIL }}
+          OPENLIBRARY_CONTACT_EMAIL: ${{ secrets.OPENLIBRARY_CONTACT_EMAIL }}
           START_POSITION: ${{ inputs.start_position }}
           MAX_BOOKS: ${{ inputs.max_books }}
           DRY_RUN: ${{ inputs.dry_run }}
