@@ -3,10 +3,11 @@
 let sudocLastRequestAt=0;
 let sudocAvailable=true;
 let sudocUnavailableReason='';
+let sudocFailureReported=false;
 let nudgerImportRunning=false;
 
 async function searchSudocMatches(book){
-  if(!sudocAvailable)throw new Error(sudocUnavailableReason||'Service Sudoc momentanément indisponible.');
+  if(!sudocAvailable)return [];
   const ignored=['avec','dans','pour','chez','sur','une','des','les','the','and','for','from','vol'];
   const titleTokens=matchText(book.title).split(' ').filter(word=>word.length>2&&!ignored.includes(word)).slice(0,5);
   const authorTokens=matchText(book.author).split(' ').filter(word=>word.length>2).slice(-2);
@@ -21,11 +22,11 @@ async function searchSudocMatches(book){
   sudocLastRequestAt=Date.now();
   let raw;
   try{
-    raw=await fetchTextWithTimeout('https://www.sudoc.abes.fr/cbs/sru/?'+params.toString(),12000);
+    raw=await fetchSudocTextWithRetry('https://www.sudoc.abes.fr/cbs/sru/?'+params.toString(),12000);
   }catch(err){
     if(err instanceof TypeError||/failed to fetch|networkerror|load failed/i.test(String(err?.message||''))){
       sudocAvailable=false;
-      sudocUnavailableReason='Accès Sudoc impossible depuis ce navigateur (CORS ou réseau). Les autres sources continuent.';
+      sudocUnavailableReason='Accès Sudoc bloqué depuis ce navigateur (CORS ou réseau).';
       throw new Error(sudocUnavailableReason);
     }
     throw err;
@@ -65,6 +66,23 @@ async function searchSudocMatches(book){
     if(candidate)out.push(candidate);
   }
   return out;
+}
+
+async function fetchSudocTextWithRetry(url,timeoutMs=12000){
+  let lastError=null;
+  for(let attempt=0;attempt<2;attempt++){
+    try{return await fetchTextWithTimeout(url,timeoutMs);}
+    catch(err){
+      lastError=err;
+      const message=String(err?.message||err);
+      const networkFailure=err instanceof TypeError||/failed to fetch|networkerror|load failed/i.test(message);
+      if(networkFailure)throw err; // CORS/network blocks will not improve through repeated browser requests.
+      const retryable=/HTTP (408|429|5\d\d)|délai dépassé/i.test(message);
+      if(!retryable||attempt===1)throw err;
+      await sleep(2200); // Keep Sudoc requests at or below its documented one-request-per-second limit.
+    }
+  }
+  throw lastError||new Error('Sudoc indisponible.');
 }
 
 function createNudgerCsvParser(onRow){
