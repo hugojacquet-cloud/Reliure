@@ -332,7 +332,6 @@ function renderGenreScanCheckpointStatus(){
     return;
   }
   info.dataset.valid='0';
-  const input=document.getElementById('genre-scan-resume-count'),manual=txt(input?.value);
   info.textContent='Aucun point de reprise enregistré pour cette ancienne interruption. Les 662 premiers livres n’ont pas de liste fiable des modifications non sauvegardées : pour ne rien perdre, le prochain scan repartira du premier livre. Les prochaines interruptions seront reprises automatiquement.';
 }
 let genreScanSourceAvailability={googleBooks:true,openLibrary:true,bnf:true};
@@ -2769,7 +2768,7 @@ document.getElementById('bulk-new-group').onclick=()=>{if(!selectedBookIds.size)
 document.getElementById('lookup-isbn').onclick=()=>lookupIsbn();
 document.getElementById('search-cover-web').onclick=searchCoverWeb;
 document.getElementById('genre-scan-start').onclick=runGenreScan;
-document.getElementById('genre-scan-checkpoint-clear').onclick=()=>{if(genreScanRunning)return;clearGenreScanCheckpoint();const input=document.getElementById('genre-scan-resume-count');if(input)input.value='';renderGenreScanUI();toast('Point de reprise effacé. Le prochain scan repartira du premier livre.');};
+document.getElementById('genre-scan-checkpoint-clear').onclick=()=>{if(genreScanRunning)return;clearGenreScanCheckpoint();renderGenreScanUI();toast('Point de reprise effacé. Le prochain scan repartira du premier livre.');};
 document.getElementById('genre-scan-pause').onclick=()=>{if(genreScanRunning){genreScanPaused=!genreScanPaused;renderGenreScanProgress();}};
 document.getElementById('genre-scan-stop').onclick=()=>{if(genreScanRunning){genreScanStopRequested=true;genreScanPaused=false;const status=document.getElementById('genre-scan-status');if(status)status.textContent='Arrêt demandé. Enregistrement du lot en cours…';}};
 document.getElementById('google-books-key-save').onclick=saveGoogleBooksApiKey;
