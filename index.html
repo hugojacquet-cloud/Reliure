@@ -1367,9 +1367,10 @@ async function runGenreScan(){
   const syncCheckpointCloud=()=>{
     const operation=cloudSyncChain.then(async()=>{
       const previous=Number(checkpoint.cloudSyncProcessedCount)||0;
-      checkpoint.cloudSyncProcessedCount=processedSet.size;
+      const syncTarget=processedSet.size;
+      checkpoint.cloudSyncProcessedCount=syncTarget;
       const saved=await saveGenreCheckpointCloud(checkpoint);
-      if(saved)lastCloudSyncProcessed=processedSet.size;
+      if(saved)lastCloudSyncProcessed=syncTarget;
       else{
         checkpoint.cloudSyncProcessedCount=previous;
         try{writeGenreCheckpointLocal(checkpoint,false);}catch{}
