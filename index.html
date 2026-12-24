@@ -94,7 +94,7 @@
 <body>
 <div class="app">
 <aside class="sidebar" id="sidebar">
-  <div class="brand"><div class="brand-mark">R</div><div><div class="brand-name">Reliure</div><div class="brand-sub">Bibliothèque personnelle</div><div class="brand-version">Version 1.4.28 · 24/12/2026</div></div></div>
+  <div class="brand"><div class="brand-mark">R</div><div><div class="brand-name">Reliure</div><div class="brand-sub">Bibliothèque personnelle</div><div class="brand-version">Version 1.4.29 · 24/12/2026</div></div></div>
   <div class="nav-label">Ma collection</div>
   <button class="nav-item active" data-page="library"><span class="nav-icon">▤</span> Tous les livres <span class="nav-count" id="side-total">0</span></button>
   <button class="nav-item" data-page="reading"><span class="nav-icon">◷</span> En cours de lecture <span class="nav-count" id="side-reading">0</span></button>
@@ -1096,7 +1096,8 @@ function renderGenreScanUI(){
   const summary=document.getElementById('genre-scan-summary'),status=document.getElementById('genre-scan-status');
   if(summary)summary.textContent=books.length?books.length.toLocaleString('fr-FR')+' livres seront analysés, tous onglets confondus. '+books.filter(book=>!(book.genres||[]).length).length.toLocaleString('fr-FR')+' sans catégorie actuellement.':'Connecte-toi à Google Sheets pour compter les livres.';
   const connected=!!accessToken&&books.length>0;
-  ['genre-source-google','genre-source-openlibrary','genre-source-bnf'].forEach(id=>{const field=document.getElementById(id);if(field)field.disabled=genreScanRunning;});
+  const hasGenreCheckpoint=!!getGenreScanCheckpoint();
+  ['genre-source-google','genre-source-openlibrary','genre-source-bnf'].forEach(id=>{const field=document.getElementById(id);if(field)field.disabled=genreScanRunning||hasGenreCheckpoint;});
   const start=document.getElementById('genre-scan-start');if(start&&!genreScanRunning)start.disabled=!connected;
   if(status&&!genreScanRunning&&!String(status.textContent||'').trim())status.textContent='Le scan porte sur les deux onglets. Les données existantes sont conservées si aucune source ne répond.';
   renderGenreScanCheckpointStatus();
@@ -1106,10 +1107,7 @@ async function runGenreScan(){
   if(genreScanRunning){if(genreScanPaused){genreScanPaused=false;renderGenreScanProgress();}return;}
   if(!accessToken||!metaSheetReady||!books.length){toast('Connecte-toi à Google Sheets avant de lancer le scan.');return;}
   const configured={googleBooks:!!document.getElementById('genre-source-google')?.checked,openLibrary:!!document.getElementById('genre-source-openlibrary')?.checked,bnf:!!document.getElementById('genre-source-bnf')?.checked};
-  if(!configured.googleBooks&&!configured.openLibrary&&!configured.bnf){toast('Sélectionne au moins une source.');return;}
-  if(configured.googleBooks&&!getGoogleBooksApiKey())toast('Google Books sera ignoré : aucune clé API n’est enregistrée.');
-  const sources={googleBooks:configured.googleBooks&&!!getGoogleBooksApiKey(),openLibrary:configured.openLibrary,bnf:configured.bnf};
-  if(!sources.googleBooks&&!sources.openLibrary&&!sources.bnf){toast('Aucune source accessible : configure la clé Google Books ou sélectionne Open Library / BnF.');return;}
+  const requestedSources={googleBooks:configured.googleBooks&&!!getGoogleBooksApiKey(),openLibrary:configured.openLibrary,bnf:configured.bnf};
   const queue=books.slice(),signature=genreScanQueueSignature(queue),storedCheckpoint=getGenreScanCheckpoint();
   const validCheckpoint=storedCheckpoint&&storedCheckpoint.signature===signature&&Number(storedCheckpoint.total)===queue.length&&Number.isInteger(Number(storedCheckpoint.processedCount))&&Number(storedCheckpoint.processedCount)>=0&&Number(storedCheckpoint.processedCount)<=queue.length;
   let checkpoint,startIndex=0;
@@ -1120,9 +1118,25 @@ async function runGenreScan(){
   if(validCheckpoint){
     checkpoint=storedCheckpoint;
     startIndex=Number(checkpoint.processedCount);
-  }else{
-    checkpoint={version:2,signature,total:queue.length,processedCount:0,stats:{processed:0,updated:0,unchanged:0,errors:0},pendingUpdates:[],sources};
   }
+  const savedSources=validCheckpoint&&checkpoint.sources?checkpoint.sources:null;
+  const sources=savedSources?{
+    googleBooks:!!savedSources.googleBooks&&!!getGoogleBooksApiKey(),
+    openLibrary:!!savedSources.openLibrary,
+    bnf:!!savedSources.bnf
+  }:requestedSources;
+  if(savedSources){
+    const googleField=document.getElementById('genre-source-google'),openField=document.getElementById('genre-source-openlibrary'),bnfField=document.getElementById('genre-source-bnf');
+    if(googleField)googleField.checked=!!savedSources.googleBooks&&!!getGoogleBooksApiKey();
+    if(openField)openField.checked=!!savedSources.openLibrary;
+    if(bnfField)bnfField.checked=!!savedSources.bnf;
+    saveGenreScanSources();
+    if(savedSources.googleBooks&&!getGoogleBooksApiKey())toast('Google Books était utilisé dans ce scan, mais aucune clé API n’est disponible. Cette source sera ignorée.');
+  }else if(configured.googleBooks&&!getGoogleBooksApiKey()){
+    toast('Google Books sera ignoré : aucune clé API n’est enregistrée.');
+  }
+  if(!sources.googleBooks&&!sources.openLibrary&&!sources.bnf){toast('Aucune source accessible : configure la clé Google Books ou sélectionne Open Library / BnF.');return;}
+  if(!checkpoint)checkpoint={version:2,signature,total:queue.length,processedCount:0,stats:{processed:0,updated:0,unchanged:0,errors:0},pendingUpdates:[],sources};
   checkpoint.sources=sources;
   checkpoint.total=queue.length;
   checkpoint.signature=signature;
@@ -2771,7 +2785,7 @@ document.getElementById('bulk-new-group').onclick=()=>{if(!selectedBookIds.size)
 document.getElementById('lookup-isbn').onclick=()=>lookupIsbn();
 document.getElementById('search-cover-web').onclick=searchCoverWeb;
 document.getElementById('genre-scan-start').onclick=runGenreScan;
-document.getElementById('genre-scan-checkpoint-clear').onclick=()=>{if(genreScanRunning)return;clearGenreScanCheckpoint();renderGenreScanUI();toast('Point de reprise effacé. Le prochain scan repartira du premier livre.');};
+document.getElementById('genre-scan-checkpoint-clear').onclick=()=>{if(genreScanRunning)return;const checkpoint=getGenreScanCheckpoint(),pendingCount=Array.isArray(checkpoint?.pendingUpdates)?checkpoint.pendingUpdates.length:0;if(pendingCount&&!confirm('Ce point contient '+pendingCount+' modification(s) en attente qui ne sont peut-être pas encore dans Google Sheets. Les effacer les abandonnera ; un nouveau scan complet devra les recalculer. Continuer ?'))return;clearGenreScanCheckpoint();renderGenreScanUI();toast('Point de reprise effacé. Le prochain scan repartira du premier livre.');};
 document.getElementById('genre-scan-pause').onclick=()=>{if(genreScanRunning){genreScanPaused=!genreScanPaused;renderGenreScanProgress();}};
 document.getElementById('genre-scan-stop').onclick=()=>{if(genreScanRunning){genreScanStopRequested=true;genreScanPaused=false;const status=document.getElementById('genre-scan-status');if(status)status.textContent='Arrêt demandé. Enregistrement du lot en cours…';}};
 document.getElementById('google-books-key-save').onclick=saveGoogleBooksApiKey;
@@ -2804,7 +2818,7 @@ document.getElementById('stop-scanner').onclick=stopBarcodeScanner;
 document.getElementById('scanner-manual').onclick=()=>{stopBarcodeScanner();closeModal('scanner-modal');document.getElementById('book-isbn').focus()};
 document.querySelectorAll('[data-close="scanner-modal"]').forEach(b=>b.addEventListener('click',stopBarcodeScanner));
 document.getElementById('scanner-modal').addEventListener('click',e=>{if(e.target.id==='scanner-modal')stopBarcodeScanner()});
-initIsbnSourceSettings();initGenreSourceSettings();setupInstallPrompt();if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('./service-worker.js?v=44',{updateViaCache:'none'}).then(reg=>reg.update()).catch(err=>console.warn('Actualisation du cache Reliure impossible :',err)));
+initIsbnSourceSettings();initGenreSourceSettings();setupInstallPrompt();if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('./service-worker.js?v=45',{updateViaCache:'none'}).then(reg=>reg.update()).catch(err=>console.warn('Actualisation du cache Reliure impossible :',err)));
 setConnectionLabel('Non connecté',false);updateCounts();renderSidebarGroups();renderBooks();renderGroups();renderMaintenance();restoreGoogleSession();
 </script>
 </body>
