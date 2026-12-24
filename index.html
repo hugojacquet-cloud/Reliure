@@ -1532,7 +1532,7 @@ function renderIsbnDbApiKeyStatus(){
 function saveIsbnDbApiKey(){
   const input=document.getElementById('isbndb-api-key'),key=String(input?.value||'').trim();
   if(!key){toast('Colle une clé REST ISBNdb avant de l’enregistrer.');return;}
-  if(key.length<8||key.length>300||/\\s/.test(key)){toast('Format de clé non reconnu. Colle uniquement la clé REST, sans espace ni préfixe Bearer.');return;}
+  if(key.length<8||key.length>300||/\s/.test(key)){toast('Format de clé non reconnu. Colle uniquement la clé REST, sans espace ni préfixe Bearer.');return;}
   try{localStorage.setItem(ISBNDB_API_KEY_STORAGE,key);}
   catch{toast('Impossible d’enregistrer la clé dans ce navigateur.');return;}
   if(input)input.value='';
