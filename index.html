@@ -155,7 +155,7 @@
       </div>
       <div class="maintenance-actions"><button class="primary-btn" id="genre-scan-start">Scanner tous les livres</button><button class="secondary-btn" id="genre-scan-pause" disabled>Pause</button><button class="danger-btn" id="genre-scan-stop" disabled>Arrêter</button></div>
       <div class="genre-resume-tools"><label for="genre-scan-resume-count">Reprise manuelle de l’interruption actuelle — livres déjà traités</label><input id="genre-scan-resume-count" type="number" min="0" step="1" value="652" inputmode="numeric"><small>Pour reprendre après l’arrêt à 662, laisse 652 : les 10 derniers livres seront retraités pour sécuriser les éventuelles modifications non sauvegardées.</small></div>
-      <div class="maintenance-status" id="genre-scan-checkpoint-status"></div>
+      <div class="maintenance-status" id="genre-scan-checkpoint-status"></div><button class="secondary-btn" id="genre-scan-checkpoint-clear" type="button">Effacer le point de reprise</button>
       <div class="scan-progress"><div class="scan-progress-fill" id="genre-scan-progress"></div></div>
       <div class="scan-counts" id="genre-scan-counts"></div>
       <div class="maintenance-status" id="genre-scan-status">Le scan porte sur les deux onglets et peut durer longtemps. Garde Reliure ouverte ; Pause et Arrêt restent disponibles. Les ISBN, couvertures, notes, statuts et groupes sont conservés. Une absence de réponse ne supprime pas le classement existant.</div>
@@ -1089,9 +1089,10 @@ function renderGenreScanProgress(){
   if(bar)bar.style.width=(genreScanStats.total?Math.round(genreScanStats.processed/genreScanStats.total*100):0)+'%';
   if(counts)counts.innerHTML='<span>Traités : '+genreScanStats.processed+'/'+genreScanStats.total+'</span><span>Classés : '+genreScanStats.updated+'</span><span>Inchangés : '+genreScanStats.unchanged+'</span><span>Erreurs : '+genreScanStats.errors+'</span>';
   const start=document.getElementById('genre-scan-start'),pause=document.getElementById('genre-scan-pause'),stop=document.getElementById('genre-scan-stop');
-  if(start){start.disabled=genreScanRunning&&!genreScanPaused;const checkpoint=getGenreScanCheckpoint(),valid=checkpoint&&checkpoint.signature===genreScanQueueSignature(books)&&Number(checkpoint.total)===books.length;const manual=txt(document.getElementById('genre-scan-resume-count')?.value);start.textContent=genreScanRunning&&genreScanPaused?'Reprendre':valid?'Reprendre le scan':manual?'Reprendre après '+Number(manual).toLocaleString('fr-FR')+' livres':'Scanner tous les livres';}
+  if(start){start.disabled=genreScanRunning&&!genreScanPaused;if(genreScanRunning)start.textContent=genreScanPaused?'Reprendre':'Scan en cours…';else{const checkpoint=getGenreScanCheckpoint(),valid=checkpoint&&Number(checkpoint.total)===books.length;const manual=txt(document.getElementById('genre-scan-resume-count')?.value);start.textContent=valid?'Reprendre le scan':manual?'Reprendre après '+Number(manual).toLocaleString('fr-FR')+' livres':'Scanner tous les livres';}}
   if(pause){pause.disabled=!genreScanRunning;pause.textContent=genreScanPaused?'Reprendre':'Pause';}
   if(stop)stop.disabled=!genreScanRunning;
+  const clear=document.getElementById('genre-scan-checkpoint-clear');if(clear)clear.disabled=genreScanRunning||!getGenreScanCheckpoint();
 }
 function renderGenreScanUI(){
   const summary=document.getElementById('genre-scan-summary'),status=document.getElementById('genre-scan-status');
@@ -1286,7 +1287,8 @@ async function runGenreScan(){
   }catch(err){
     let message=err.message||'erreur inconnue';
     try{if(!saveFailure)await savePending(true);}catch(saveErr){message+=' ; sauvegarde impossible : '+(saveErr.message||saveErr);}
-    if(status)status.textContent='Scan interrompu : '+message+'. Le point de reprise et les modifications en attente sont conservés sur cet appareil ; reconnecte Google puis clique sur « Reprendre le scan ».';
+    const checkpointAvailable=!!getGenreScanCheckpoint();
+    if(status)status.textContent='Scan interrompu : '+message+'. '+(checkpointAvailable?'Le point de reprise et les modifications en attente sont conservés sur cet appareil ; reconnecte Google puis clique sur « Reprendre le scan ».':'Aucun point de reprise local n’a pu être confirmé. Garde cette page ouverte et reconnecte Google avant toute nouvelle action.');
     toast('Scan des genres interrompu : '+message);
   }finally{
     genreScanRunning=false;genreScanPaused=false;genreScanStopRequested=false;
@@ -2779,6 +2781,8 @@ document.getElementById('bulk-new-group').onclick=()=>{if(!selectedBookIds.size)
 document.getElementById('lookup-isbn').onclick=()=>lookupIsbn();
 document.getElementById('search-cover-web').onclick=searchCoverWeb;
 document.getElementById('genre-scan-start').onclick=runGenreScan;
+document.getElementById('genre-scan-resume-count').oninput=()=>{renderGenreScanCheckpointStatus();renderGenreScanProgress();};
+document.getElementById('genre-scan-checkpoint-clear').onclick=()=>{if(genreScanRunning)return;clearGenreScanCheckpoint();const input=document.getElementById('genre-scan-resume-count');if(input)input.value='';renderGenreScanUI();toast('Point de reprise effacé. Le prochain scan repartira du premier livre.');};
 document.getElementById('genre-scan-pause').onclick=()=>{if(genreScanRunning){genreScanPaused=!genreScanPaused;renderGenreScanProgress();}};
 document.getElementById('genre-scan-stop').onclick=()=>{if(genreScanRunning){genreScanStopRequested=true;genreScanPaused=false;const status=document.getElementById('genre-scan-status');if(status)status.textContent='Arrêt demandé. Enregistrement du lot en cours…';}};
 document.getElementById('google-books-key-save').onclick=saveGoogleBooksApiKey;
