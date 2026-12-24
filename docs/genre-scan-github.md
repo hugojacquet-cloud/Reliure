@@ -40,6 +40,8 @@ C'est une autorisation distincte des rôles IAM du projet Google Cloud : le part
 - **Google Books** : activée automatiquement si un secret GitHub GOOGLE_BOOKS_API_KEY est présent. Ajouter la clé dans **Settings → Secrets and variables → Actions → Secrets**.
 - **Open Library** : désactivée par défaut. Sa documentation déconseille les centaines de requêtes individuelles en traitement de masse. Ne l'activer que pour un lot limité, avec un e-mail de contact renseigné dans le secret GitHub OPENLIBRARY_CONTACT_EMAIL. Le scan applique une temporisation et identifie l'application dans les requêtes.
 
+Le runner installe automatiquement la bibliothèque officielle `google-auth-library` et utilise le fichier WIF créé par l'étape d'authentification GitHub. Aucun Google Cloud CLI n'est nécessaire pendant le scan.
+
 Aucune clé de compte de service ni aucun jeton Google utilisateur ne doivent être ajoutés au dépôt.
 
 ## Lancer le scan à la demande
