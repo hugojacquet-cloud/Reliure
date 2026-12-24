@@ -1,0 +1,85 @@
+# Scan des genres sur GitHub Actions
+
+Le scan s'exécute sur un runner GitHub, sans garder Reliure ouvert sur le téléphone ou dans le navigateur. Il est **manuel uniquement** : le workflow ne contient aucun déclencheur périodique ni déclencheur à chaque publication de code.
+
+## Préparation unique : autoriser GitHub à accéder à Google Sheets
+
+L'accès utilise Workload Identity Federation. Cela évite de stocker une clé privée de compte de service dans GitHub.
+
+### 1. Créer l'accès technique Google
+
+Dans Google Cloud, choisir un projet existant ou en créer un. L'identité de service est indépendante de la connexion Google utilisée par la version navigateur de Reliure.
+
+Depuis un terminal avec Google Cloud CLI (gcloud) et GitHub CLI (gh) connectés :
+
+    git clone https://github.com/hugojacquet-cloud/Reliure.git
+    cd Reliure
+    gcloud auth login
+    bash scripts/setup-gcp-wif.sh ID_DU_PROJET_GOOGLE hugojacquet-cloud/Reliure
+
+Le compte Google utilisé doit pouvoir activer les API, créer un compte de service et configurer Workload Identity Federation dans ce projet.
+
+Le script active l'API Google Sheets, crée le compte de service et limite l'identité fédérée au dépôt hugojacquet-cloud/Reliure et à la branche main. Il configure automatiquement les deux variables GitHub si gh est connecté au bon dépôt.
+
+Sans GitHub CLI, ajouter manuellement dans le dépôt :
+
+**Settings → Secrets and variables → Actions → Variables**
+
+- GCP_WORKLOAD_IDENTITY_PROVIDER : ressource complète affichée par le script.
+- GCP_SERVICE_ACCOUNT : adresse e-mail du compte de service affichée par le script.
+
+### 2. Partager le classeur avec le compte de service
+
+Dans Google Sheets, partager le classeur Reliure avec l'adresse e-mail du compte de service créée à l'étape précédente, en rôle **Éditeur**.
+
+C'est une autorisation distincte des rôles IAM du projet Google Cloud : le partage direct du document est nécessaire pour donner accès à cette feuille.
+
+### 3. Sources facultatives
+
+- **BnF** : activée par défaut.
+- **Google Books** : activée automatiquement si un secret GitHub GOOGLE_BOOKS_API_KEY est présent. Ajouter la clé dans **Settings → Secrets and variables → Actions → Secrets**.
+- **Open Library** : désactivée par défaut. Sa documentation déconseille les centaines de requêtes individuelles en traitement de masse. Ne l'activer que pour un lot limité, avec un e-mail de contact renseigné dans la variable GitHub OPENLIBRARY_CONTACT_EMAIL. Le scan applique une temporisation et identifie l'application dans les requêtes.
+
+Aucune clé de compte de service ni aucun jeton Google utilisateur ne doivent être ajoutés au dépôt.
+
+## Lancer le scan à la demande
+
+1. Ouvrir https://github.com/hugojacquet-cloud/Reliure/actions
+2. Choisir **Scan des genres Reliure** dans la colonne de gauche.
+3. Cliquer sur **Run workflow** et sélectionner la branche main.
+4. Régler les paramètres puis lancer le workflow.
+
+Paramètres :
+
+| Paramètre | Valeur |
+|---|---|
+| Position de départ | 0 reprend le point cloud existant ; 1 recommence au premier livre ; une autre valeur définit la prochaine position. |
+| Nombre maximal | 0 traite tous les livres restants ; une valeur positive limite cette exécution. |
+| Simulation | Activée par défaut : aucune écriture dans Sheets. |
+| Reprendre les erreurs | Réintègre les livres dont toutes les sources avaient échoué. |
+| Open Library | Désactivé par défaut. |
+
+Pour un premier essai prudent : position 1, maximum 20, simulation activée. Ensuite, relancer en désactivant la simulation. Pour poursuivre le catalogue sans revenir au début, laisser la position à 0.
+
+## Progression, sécurité et reprise
+
+- Le point de reprise est enregistré dans l'onglet technique Reliure - Données, avec la même clé que le scan navigateur ( __genre_scan_checkpoint_v4 ).
+- Les livres sont identifiés par leur ID Reliure, pas uniquement par leur numéro de ligne.
+- Les mises à jour des livres sont envoyées par lots ; le point de reprise n'avance qu'après l'enregistrement du lot dans Sheets.
+- Une interruption peut faire recalculer le dernier lot, mais ne doit pas faire sauter les livres.
+- Le scan écrit uniquement le genre principal en colonne D, l'ID manquant en Q, le genre principal en U et la liste normalisée des genres en W. Les autres colonnes ne sont pas modifiées.
+- Les journaux GitHub n'affichent ni titres, ni auteurs, ni ISBN.
+- Le verrou GitHub empêche deux scans serveur de tourner en parallèle. Ne pas lancer simultanément le scan navigateur et le scan GitHub.
+- Le job GitHub est limité à six heures. Le script s'arrête environ 25 minutes avant cette limite, sauvegarde son point de reprise et attend un nouveau lancement manuel.
+
+Après un scan complet, la progression est conservée à l'état terminé. Pour tout recalcul intégral volontaire, définir la position de départ à 1.
+
+## Diagnostic
+
+- **Variables Google absentes** : refaire le script de configuration ou renseigner les deux variables de dépôt.
+- **403 sur Google Sheets** : vérifier que le classeur est partagé avec le compte de service en Éditeur.
+- **Erreur Workload Identity** : vérifier le provider, la condition sur le dépôt et la branche main, ainsi que les permissions id-token: write.
+- **BnF indisponible** : le lot est marqué en erreur et pourra être repris avec « Reprendre les erreurs ».
+- **Scan interrompu** : relancer le même workflow avec position 0 ; il utilisera le point de reprise enregistré.
+
+Le workflow est volontairement déclenché uniquement depuis l'onglet Actions. Aucun lancement nocturne ou périodique n'est programmé.
