@@ -75,13 +75,24 @@
 .match-confidence.medium{background:#f8f0df;color:#8b7134}
 .match-confidence.low{background:#f5e9e4;color:#99624e}
 .isbn-match-empty{grid-column:1/-1;border:1px dashed #dedfd7;border-radius:10px;padding:18px;text-align:center;color:#8a9088;font-size:11px}
+.isbn-match-filter{margin:14px 0 0;align-items:center}
+.isbn-match-filter button.active{background:#e7eee8;border-color:#cddacf;color:#365e4b}
+.isbn-match-filter button:disabled{opacity:.45;cursor:not-allowed}
+.isbn-match-section{grid-column:1/-1;margin:7px 0 0;font-family:'Playfair Display',serif;font-size:16px;color:#46564a}
+.isbn-match-error{border:1px solid #e8d8cf;border-radius:12px;padding:13px;background:#fffaf7;min-width:0}
+.isbn-match-error-title{font-family:'Playfair Display',serif;font-size:15px;font-weight:600;line-height:1.25}
+.isbn-match-error-author{font-size:10px;color:#899188;margin-top:4px}
+.isbn-match-error-detail{font-size:11px;color:#8b5143;line-height:1.5;margin-top:10px;overflow-wrap:anywhere;white-space:pre-wrap}
+.isbn-match-error-date{font-size:9px;color:#92978f;margin-top:8px}
+.isbn-match-candidate-dismiss{border:1px solid #e6d6ce;background:#fffaf7;color:#9b5b4b;border-radius:9px;font-weight:600}
 @media(max-width:850px){.isbn-match-results{grid-template-columns:1fr}}
+@media(max-width:560px){.isbn-match-filter button{flex:1 1 42%;}}
 </style>
 </head>
 <body>
 <div class="app">
 <aside class="sidebar" id="sidebar">
-  <div class="brand"><div class="brand-mark">R</div><div><div class="brand-name">Reliure</div><div class="brand-sub">Bibliothèque personnelle</div><div class="brand-version">Version 1.4.18 · 24/12/2026</div></div></div>
+  <div class="brand"><div class="brand-mark">R</div><div><div class="brand-name">Reliure</div><div class="brand-sub">Bibliothèque personnelle</div><div class="brand-version">Version 1.4.19 · 24/12/2026</div></div></div>
   <div class="nav-label">Ma collection</div>
   <button class="nav-item active" data-page="library"><span class="nav-icon">▤</span> Tous les livres <span class="nav-count" id="side-total">0</span></button>
   <button class="nav-item" data-page="reading"><span class="nav-icon">◷</span> En cours de lecture <span class="nav-count" id="side-reading">0</span></button>
@@ -187,6 +198,13 @@
     <div class="scan-progress"><div class="scan-progress-fill" id="isbn-match-progress"></div></div>
     <div class="maintenance-status" id="isbn-match-status">Recherche Google Books (si clé configurée) → Open Library → Sudoc → BnF. Les propositions restent à valider manuellement.</div>
     <div class="scan-counts" id="isbn-match-counts"></div>
+    <div class="maintenance-actions isbn-match-filter" id="isbn-match-view-switch" aria-label="Filtrer les résultats ISBN">
+      <button class="secondary-btn active" type="button" data-isbn-match-view="proposals">Propositions (0)</button>
+      <button class="secondary-btn" type="button" data-isbn-match-view="errors">Erreurs (0)</button>
+      <button class="secondary-btn" type="button" data-isbn-match-view="missing">Sans résultat (0)</button>
+      <button class="secondary-btn" type="button" data-isbn-match-view="all">Tout (0)</button>
+      <button class="danger-btn" type="button" id="isbn-match-retry-errors" disabled>Relancer les erreurs</button>
+    </div>
     <div class="isbn-match-results" id="isbn-match-results"></div>
     <p class="maintenance-note">Les scores mesurent la similarité du titre et de l’auteur : ce ne sont pas des probabilités. Le Sudoc est interrogé au maximum à raison d’une requête par seconde. Les propositions Nudger reposent sur le titre seul, car son export ne contient pas les auteurs. Garde Reliure ouverte pendant le traitement.</p>
   </div>
@@ -257,7 +275,7 @@ const ISBN_MATCH_HEADERS=['Propositions ISBN Reliure','Date recherche ISBN Reliu
 const oldMetaSchemas={};
 let selectionMode=false,selectedBookIds=new Set(),pendingGroupTarget='',addSelectionToNewGroup=false,barcodeStream=null,barcodeFrame=null,barcodeDetector=null,barcodeReader=null,barcodeControls=null,deferredInstallPrompt=null;
 let genreCleanupMap=new Map(),genreCleanupRaw=new Map(),genreCleanupPlan=null,coverScanRunning=false,coverScanPaused=false,coverScanStopRequested=false,coverScanStats={total:0,processed:0,found:0,missing:0,retry:0,errors:0};
-let isbnMatchRunning=false,isbnMatchPaused=false,isbnMatchStopRequested=false,isbnMatchStats={total:0,processed:0,proposed:0,high:0,missing:0,errors:0};
+let isbnMatchRunning=false,isbnMatchPaused=false,isbnMatchStopRequested=false,isbnMatchView='proposals',isbnMatchStats={total:0,processed:0,proposed:0,high:0,missing:0,errors:0};
 
 let isbnGroupClassificationRunning=false;
 const DEFAULT_GROUPS=[{id:'g-tri',name:'À trier',icon:'⌕',color:'#b59a58',description:'Entrées de l’onglet « A TRIER » du classeur.'}];
@@ -2043,22 +2061,92 @@ function renderIsbnMatchProgress(){
   if(start){start.disabled=isbnMatchRunning?!isbnMatchPaused:(!accessToken||!books.length);start.textContent=isbnMatchRunning&&isbnMatchPaused?'Reprendre la recherche':'Démarrer la recherche';}
 }
 function renderIsbnMatchResults(){
-  const host=document.getElementById('isbn-match-results');if(!host)return;
-  const withSuggestions=books.filter(book=>Array.isArray(book.isbnSuggestions)&&book.isbnSuggestions.length)
+  const host=document.getElementById('isbn-match-results');
+  if(!host)return;
+  const proposalBooks=books.filter(book=>Array.isArray(book.isbnSuggestions)&&book.isbnSuggestions.length)
     .sort((a,b)=>(b.isbnSuggestions[0]?.score||0)-(a.isbnSuggestions[0]?.score||0));
-  if(!withSuggestions.length){host.innerHTML='<div class="isbn-match-empty">Aucune proposition à valider pour le moment.</div>';return;}
-  const visible=withSuggestions.slice(0,40);
-  host.innerHTML=visible.map(book=>{
-    const candidates=book.isbnSuggestions.map((candidate,index)=>{
-      const confidence=['high','medium','low'].includes(candidate.confidence)?candidate.confidence:candidateConfidence(Number(candidate.score)||0);
-      const meta=[candidate.isbn,candidate.publisher,candidate.year,candidate.language,candidate.format,candidate.pages?candidate.pages+' p.':'',candidate.source].filter(Boolean).join(' · ');
-      const sourceLink=/^https:\/\//i.test(candidate.sourceUrl||'')?'<a href="'+esc(candidate.sourceUrl)+'" target="_blank" rel="noopener noreferrer">Notice source</a>':'';
-      const coverLink=/^https:\/\//i.test(candidate.cover||'')?'<a href="'+esc(candidate.cover)+'" target="_blank" rel="noopener noreferrer">Couverture</a>':'';
-      return '<div class="isbn-match-candidate"><div class="isbn-match-book-head"><strong>'+esc(candidate.title||'Titre non renseigné')+'</strong><span class="match-confidence '+confidence+'">'+(Number(candidate.score)||0)+' / 100</span></div><div class="isbn-match-meta">'+esc(candidate.author||'Auteur non renseigné')+'<br>'+esc(meta)+(candidate.note?'<br><em>'+esc(candidate.note)+'</em>':'')+'</div><div class="isbn-match-actions">'+sourceLink+coverLink+'<button class="primary-btn" data-accept-isbn="'+esc(book.id)+'" data-candidate-index="'+index+'">Valider cet ISBN</button></div></div>';
-    }).join('');
-    return '<article class="isbn-match-book"><div class="isbn-match-book-head"><div><div class="isbn-match-book-title">'+esc(book.title)+'</div><div class="isbn-match-book-author">'+esc(book.author)+'</div></div><span class="match-confidence">'+book.isbnSuggestions.length+' proposition(s)</span></div>'+candidates+'</article>';
-  }).join('')+(withSuggestions.length>visible.length?'<div class="isbn-match-empty">40 livres affichés sur '+withSuggestions.length+'. Valide les propositions affichées pour afficher les suivantes.</div>':'');
+  const errorBooks=books.filter(book=>!bookHasValidIsbn(book)&&String(book.isbnSearchResult||'').toLowerCase().startsWith('erreur'))
+    .sort((a,b)=>String(a.title||'').localeCompare(String(b.title||''),'fr'));
+  const missingBooks=books.filter(book=>!bookHasValidIsbn(book)&&String(book.isbnSearchResult||'')==='introuvable')
+    .sort((a,b)=>String(a.title||'').localeCompare(String(b.title||''),'fr'));
+  const allCount=new Set([...proposalBooks,...errorBooks,...missingBooks].map(book=>book.id)).size;
+  const switcher=document.getElementById('isbn-match-view-switch');
+  if(switcher){
+    switcher.querySelectorAll('[data-isbn-match-view]').forEach(button=>{
+      const view=button.dataset.isbnMatchView;
+      const count=view==='proposals'?proposalBooks.length:view==='errors'?errorBooks.length:view==='missing'?missingBooks.length:allCount;
+      const label=view==='proposals'?'Propositions':view==='errors'?'Erreurs':view==='missing'?'Sans résultat':'Tout';
+      button.textContent=label+' ('+count.toLocaleString('fr-FR')+')';
+      button.classList.toggle('active',isbnMatchView===view);
+    });
+    const retryErrors=switcher.querySelector('#isbn-match-retry-errors');
+    if(retryErrors)retryErrors.disabled=!errorBooks.length||!accessToken||isbnMatchRunning;
+  }
+  const visibleLimit=40;
+  const renderProposals=()=>{
+    if(!proposalBooks.length)return '<div class="isbn-match-empty">Aucune proposition à valider.</div>';
+    const visible=proposalBooks.slice(0,visibleLimit);
+    return visible.map(book=>{
+      const candidates=book.isbnSuggestions.map((candidate,index)=>{
+        const confidence=['high','medium','low'].includes(candidate.confidence)?candidate.confidence:candidateConfidence(Number(candidate.score)||0);
+        const meta=[candidate.isbn,candidate.publisher,candidate.year,candidate.language,candidate.format,candidate.pages?candidate.pages+' p.':'',candidate.source].filter(Boolean).join(' · ');
+        const sourceLink=/^https:\/\//i.test(candidate.sourceUrl||'')?'<a href="'+esc(candidate.sourceUrl)+'" target="_blank" rel="noopener noreferrer">Notice source</a>':'';
+        const coverLink=/^https:\/\//i.test(candidate.cover||'')?'<a href="'+esc(candidate.cover)+'" target="_blank" rel="noopener noreferrer">Couverture</a>':'';
+        return '<div class="isbn-match-candidate"><div class="isbn-match-book-head"><strong>'+esc(candidate.title||'Titre non renseigné')+'</strong><span class="match-confidence '+confidence+'">'+(Number(candidate.score)||0)+' / 100</span></div><div class="isbn-match-meta">'+esc(candidate.author||'Auteur non renseigné')+'<br>'+esc(meta)+(candidate.note?'<br><em>'+esc(candidate.note)+'</em>':'')+'</div><div class="isbn-match-actions">'+sourceLink+coverLink+'<button class="primary-btn" data-accept-isbn="'+esc(book.id)+'" data-candidate-index="'+index+'">Valider cet ISBN</button><button class="isbn-match-candidate-dismiss" data-dismiss-isbn="'+esc(book.id)+'" data-candidate-index="'+index+'" type="button">Écarter</button></div></div>';
+      }).join('');
+      return '<article class="isbn-match-book"><div class="isbn-match-book-head"><div><div class="isbn-match-book-title">'+esc(book.title)+'</div><div class="isbn-match-book-author">'+esc(book.author)+'</div></div><span class="match-confidence">'+book.isbnSuggestions.length+' proposition(s)</span></div>'+candidates+'</article>';
+    }).join('')+(proposalBooks.length>visible.length?'<div class="isbn-match-empty">40 livres affichés sur '+proposalBooks.length+'. Valide ou écarte les propositions affichées pour afficher les suivantes.</div>':'');
+  };
+  const renderErrors=()=>{
+    if(!errorBooks.length)return '<div class="isbn-match-empty">Aucune erreur de recherche enregistrée.</div>';
+    const visible=errorBooks.slice(0,visibleLimit);
+    return visible.map(book=>{
+      const detail=String(book.isbnSearchResult||'').replace(/^erreur\s*:\s*/i,'');
+      return '<article class="isbn-match-error"><div class="isbn-match-error-title">'+esc(book.title||'Sans titre')+'</div><div class="isbn-match-error-author">'+esc(book.author||'Auteur non renseigné')+'</div><div class="isbn-match-error-detail">'+esc(detail||'Erreur non détaillée')+'</div><div class="isbn-match-error-date">Dernière tentative : '+esc(book.isbnSearchAt||'date inconnue')+'</div></article>';
+    }).join('')+(errorBooks.length>visible.length?'<div class="isbn-match-empty">40 erreurs affichées sur '+errorBooks.length+'.</div>':'');
+  };
+  const renderMissing=()=>{
+    if(!missingBooks.length)return '<div class="isbn-match-empty">Aucun livre classé sans résultat.</div>';
+    const visible=missingBooks.slice(0,visibleLimit);
+    return visible.map(book=>'<article class="isbn-match-book"><div class="isbn-match-book-title">'+esc(book.title||'Sans titre')+'</div><div class="isbn-match-book-author">'+esc(book.author||'Auteur non renseigné')+'</div><div class="isbn-match-meta">Aucune correspondance trouvée lors de la dernière recherche · '+esc(book.isbnSearchAt||'date inconnue')+'</div></article>').join('')+(missingBooks.length>visible.length?'<div class="isbn-match-empty">40 livres affichés sur '+missingBooks.length+'.</div>':'');
+  };
+  let html='';
+  if(isbnMatchView==='proposals')html=renderProposals();
+  else if(isbnMatchView==='errors')html=renderErrors();
+  else if(isbnMatchView==='missing')html=renderMissing();
+  else{
+    html='<h4 class="isbn-match-section">Propositions ('+proposalBooks.length+')</h4>'+renderProposals()
+      +'<h4 class="isbn-match-section">Erreurs ('+errorBooks.length+')</h4>'+renderErrors()
+      +'<h4 class="isbn-match-section">Sans résultat ('+missingBooks.length+')</h4>'+renderMissing();
+  }
+  host.innerHTML=html;
   host.querySelectorAll('[data-accept-isbn]').forEach(button=>button.addEventListener('click',()=>acceptIsbnSuggestion(button.dataset.acceptIsbn,Number(button.dataset.candidateIndex))));
+  host.querySelectorAll('[data-dismiss-isbn]').forEach(button=>button.addEventListener('click',()=>dismissIsbnSuggestion(button.dataset.dismissIsbn,Number(button.dataset.candidateIndex))));
+}
+async function dismissIsbnSuggestion(bookId,index){
+  const book=books.find(item=>item.id===bookId);
+  if(!book||!Array.isArray(book.isbnSuggestions)||!book.isbnSuggestions[index])return;
+  const dismissed=book.isbnSuggestions[index];
+  book.isbnSuggestions=book.isbnSuggestions.filter((candidate,candidateIndex)=>candidateIndex!==index);
+  if(!book.isbnSuggestions.length)book.isbnSearchResult='propositions écartées';
+  dirtyBooks.add(book.id);
+  const status=document.getElementById('isbn-match-status');
+  if(status)status.textContent='Suppression de la proposition '+(dismissed.isbn||'')+' pour « '+book.title+' »…';
+  renderIsbnMatchSummary();
+  renderIsbnMatchResults();
+  renderMaintenance();
+  try{
+    await persistMetadataBooksInBatches([book],status,1);
+    if(status)status.textContent='Proposition écartée et enregistrée pour « '+book.title+' ».';
+    toast('Proposition écartée : '+(dismissed.isbn||'ISBN'));
+    renderIsbnMatchSummary();
+    renderIsbnMatchResults();
+    renderMaintenance();
+  }catch(err){
+    if(status)status.textContent='La proposition a été écartée dans cette session, mais son enregistrement a échoué : '+(err.message||err)+'. Elle reste en attente dans « Enregistrements en attente ».';
+    toast('Échec de l’enregistrement de la suppression.');
+    renderMaintenance();
+  }
 }
 async function acceptIsbnSuggestion(bookId,index){
   const book=books.find(item=>item.id===bookId),candidate=book?.isbnSuggestions?.[index];
@@ -2094,10 +2182,12 @@ function renderIsbnMatchSummary(){
     ?books.length.toLocaleString('fr-FR')+' livres · '+missing.length.toLocaleString('fr-FR')+' sans ISBN valide · '+eligible.length.toLocaleString('fr-FR')+' avec titre et auteur · '+queued.toLocaleString('fr-FR')+' à rechercher · '+proposed.toLocaleString('fr-FR')+' avec propositions · '+incomplete.toLocaleString('fr-FR')+' sans titre ou auteur.'
     :'Connecte-toi à Google Sheets pour compter les livres sans ISBN.';
 }
-async function runIsbnMatchScan(){
+async function runIsbnMatchScan(onlyErrors=false){
   if(isbnMatchRunning){if(isbnMatchPaused){isbnMatchPaused=false;renderIsbnMatchProgress();}return;}
   if(!accessToken||!books.length){toast('Connecte-toi à Google Sheets avant de lancer la recherche.');return;}
-  const retry=document.getElementById('isbn-match-retry')?.checked||false,queue=isbnMatchQueue(retry);
+  const retry=document.getElementById('isbn-match-retry')?.checked||false;
+  const baseQueue=isbnMatchQueue(retry);
+  const queue=onlyErrors?baseQueue.filter(book=>String(book.isbnSearchResult||'').toLowerCase().startsWith('erreur')):baseQueue;
   if(!queue.length){toast('Aucun livre sans ISBN avec titre et auteur à rechercher.');renderIsbnMatchSummary();return;}
   isbnMatchRunning=true;isbnMatchPaused=false;isbnMatchStopRequested=false;
   isbnMatchStats={total:queue.length,processed:0,proposed:0,high:0,missing:0,errors:0};
@@ -2255,7 +2345,11 @@ document.getElementById('cover-scan-start').onclick=runGlobalCoverScan;
 document.getElementById('cover-scan-pause').onclick=()=>{if(coverScanRunning){coverScanPaused=!coverScanPaused;renderCoverScanProgress();}};
 document.getElementById('cover-scan-stop').onclick=()=>{if(coverScanRunning){coverScanStopRequested=true;coverScanPaused=false;document.getElementById('cover-scan-status').textContent='Arrêt demandé. Enregistrement du livre en cours…';}};
 document.getElementById('cover-scan-retry').onchange=renderMaintenance;
-document.getElementById('isbn-match-start').onclick=runIsbnMatchScan;
+document.getElementById('isbn-match-start').onclick=()=>runIsbnMatchScan(false);
+document.getElementById('isbn-match-view-switch').querySelectorAll('[data-isbn-match-view]').forEach(button=>{
+  button.onclick=()=>{isbnMatchView=button.dataset.isbnMatchView;renderIsbnMatchResults();};
+});
+document.getElementById('isbn-match-retry-errors').onclick=()=>runIsbnMatchScan(true);
 document.getElementById('sheet-audit-run').onclick=runSheetIntegrityAudit;
 document.getElementById('isbn-group-classify').onclick=()=>{
   const summary=document.getElementById('isbn-group-summary');
