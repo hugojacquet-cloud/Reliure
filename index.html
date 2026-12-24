@@ -336,7 +336,7 @@ function renderGenreScanCheckpointStatus(){
   info.dataset.valid='0';
   const input=document.getElementById('genre-scan-resume-count'),manual=txt(input?.value);
   info.textContent=manual
-    ?'Reprise manuelle préparée : '+Number(manual).toLocaleString('fr-FR')+' livres déjà traités. Les 10 suivants seront retraités par sécurité.'
+    ?'Reprise manuelle préparée : '+Number(manual).toLocaleString('fr-FR')+' livres déjà traités. Les 10 suivants seront retraités par sécurité. Cette reprise suppose que l’ordre des lignes des deux onglets n’a pas changé depuis l’arrêt.'
     :'Aucun point de reprise enregistré. Un point sera conservé automatiquement pendant le prochain scan.';
 }
 let genreScanSourceAvailability={googleBooks:true,openLibrary:true,bnf:true};
@@ -1133,8 +1133,8 @@ async function runGenreScan(){
       if(!Number.isInteger(parsed)||parsed<0||parsed>queue.length){toast('Le nombre de livres déjà traités doit être compris entre 0 et '+queue.length+'.');return;}
       startIndex=parsed;
     }
-    const knownInterruption=startIndex===652&&queue.length===5865;
-    checkpoint={version:1,signature,total:queue.length,processedCount:startIndex,overlapUntil:knownInterruption?662:startIndex,stats:{processed:startIndex,updated:knownInterruption?211:0,unchanged:knownInterruption?451:0,errors:knownInterruption?3:0},pendingUpdates:[],sources};
+    const legacyInterruption=startIndex===652,knownCounters=legacyInterruption&&queue.length===5865;
+    checkpoint={version:1,signature,total:queue.length,processedCount:startIndex,overlapUntil:legacyInterruption?Math.min(662,queue.length):startIndex,stats:{processed:startIndex,updated:knownCounters?211:0,unchanged:knownCounters?451:0,errors:knownCounters?3:0},pendingUpdates:[],sources};
     if(resumeInput)resumeInput.value='';
   }
   checkpoint.sources=sources;
