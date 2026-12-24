@@ -94,7 +94,7 @@
 <body>
 <div class="app">
 <aside class="sidebar" id="sidebar">
-  <div class="brand"><div class="brand-mark">R</div><div><div class="brand-name">Reliure</div><div class="brand-sub">Bibliothèque personnelle</div><div class="brand-version">Version 1.4.23 · 24/12/2026</div></div></div>
+  <div class="brand"><div class="brand-mark">R</div><div><div class="brand-name">Reliure</div><div class="brand-sub">Bibliothèque personnelle</div><div class="brand-version">Version 1.4.24 · 24/12/2026</div></div></div>
   <div class="nav-label">Ma collection</div>
   <button class="nav-item active" data-page="library"><span class="nav-icon">▤</span> Tous les livres <span class="nav-count" id="side-total">0</span></button>
   <button class="nav-item" data-page="reading"><span class="nav-icon">◷</span> En cours de lecture <span class="nav-count" id="side-reading">0</span></button>
@@ -294,6 +294,7 @@ const COVER_META_HEADERS=['Source couverture','Date récupération couverture','
 const ISBN_MATCH_HEADERS=['Propositions ISBN Reliure','Date recherche ISBN Reliure','Résultat recherche ISBN Reliure'];
 const oldMetaSchemas={};
 let selectionMode=false,selectedBookIds=new Set(),pendingGroupTarget='',addSelectionToNewGroup=false,barcodeStream=null,barcodeFrame=null,barcodeDetector=null,barcodeReader=null,barcodeControls=null,deferredInstallPrompt=null;
+let coverScanRunning=false,coverScanPaused=false,coverScanStopRequested=false,coverScanStats={total:0,processed:0,found:0,missing:0,retry:0,errors:0};
 let selectedGenreKeys=new Set(),genreFilterMode='or',genreScanRunning=false,genreScanPaused=false,genreScanStopRequested=false,genreScanStats={total:0,processed:0,updated:0,unchanged:0,errors:0};
 const GENRE_SCAN_SOURCE_STORAGE='reliure_genre_scan_sources';
 const DEFAULT_GENRE_SCAN_SOURCES={googleBooks:true,openLibrary:true,bnf:true};
@@ -2646,7 +2647,7 @@ document.getElementById('stop-scanner').onclick=stopBarcodeScanner;
 document.getElementById('scanner-manual').onclick=()=>{stopBarcodeScanner();closeModal('scanner-modal');document.getElementById('book-isbn').focus()};
 document.querySelectorAll('[data-close="scanner-modal"]').forEach(b=>b.addEventListener('click',stopBarcodeScanner));
 document.getElementById('scanner-modal').addEventListener('click',e=>{if(e.target.id==='scanner-modal')stopBarcodeScanner()});
-initIsbnSourceSettings();initGenreSourceSettings();setupInstallPrompt();if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('./service-worker.js?v=39',{updateViaCache:'none'}).then(reg=>reg.update()).catch(err=>console.warn('Actualisation du cache Reliure impossible :',err)));
+initIsbnSourceSettings();initGenreSourceSettings();setupInstallPrompt();if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('./service-worker.js?v=40',{updateViaCache:'none'}).then(reg=>reg.update()).catch(err=>console.warn('Actualisation du cache Reliure impossible :',err)));
 setConnectionLabel('Non connecté',false);updateCounts();renderSidebarGroups();renderBooks();renderGroups();renderMaintenance();restoreGoogleSession();
 </script>
 </body>
