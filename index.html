@@ -155,7 +155,7 @@
       <div class="maintenance-actions"><button class="primary-btn" id="genre-scan-start">Scanner tous les livres</button><button class="secondary-btn" id="genre-scan-pause" disabled>Pause</button><button class="danger-btn" id="genre-scan-stop" disabled>Arrêter</button></div>
       <div class="scan-progress"><div class="scan-progress-fill" id="genre-scan-progress"></div></div>
       <div class="scan-counts" id="genre-scan-counts"></div>
-      <div class="maintenance-status" id="genre-scan-status">Le scan porte sur les deux onglets. Les ISBN, couvertures, notes, statuts et groupes sont conservés. Une absence de réponse ne supprime pas le classement existant.</div>
+      <div class="maintenance-status" id="genre-scan-status">Le scan porte sur les deux onglets et peut durer longtemps. Garde Reliure ouverte ; Pause et Arrêt restent disponibles. Les ISBN, couvertures, notes, statuts et groupes sont conservés. Une absence de réponse ne supprime pas le classement existant.</div>
     </div>
     <div class="panel">
       <h3>2. Scan global des couvertures</h3>
@@ -1114,7 +1114,7 @@ async function runGenreScan(){
     await savePending();
     if(status){
       const ended=genreScanStopRequested?'Scan arrêté. Les lots déjà traités ont été enregistrés.':genreScanStats.processed===genreScanStats.total?'Scan terminé.':'Scan interrompu. Les lots déjà traités ont été enregistrés.';
-      const unavailable=Object.entries(genreScanSourceAvailability).filter(entry=>entry[1]===false).map(entry=>({googleBooks:'Google Books',openLibrary:'Open Library',bnf:'BnF'}[entry[0]]));
+      const unavailable=Object.entries(genreScanSourceAvailability).filter(entry=>sources[entry[0]]&&entry[1]===false).map(entry=>({googleBooks:'Google Books',openLibrary:'Open Library',bnf:'BnF'}[entry[0]]));
       status.textContent=ended+' '+genreScanStats.updated.toLocaleString('fr-FR')+' livre(s) classé(s), '+genreScanStats.unchanged.toLocaleString('fr-FR')+' inchangé(s), '+genreScanStats.errors.toLocaleString('fr-FR')+' erreur(s).'+(unavailable.length?' Source(s) suspendue(s) pour le reste du scan : '+unavailable.join(', ')+'.':'');
     }
   }catch(err){
