@@ -535,7 +535,7 @@ function queueInStableOrder(books, checkpoint) {
 function makeCheckpoint(queueIds, sources, previous = null) {
   return {
     version: 4,
-    runId: previous?.runId || ("github-" + Date.now().toString(36)),
+    runId: "github-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 8),
     revision: Number(previous?.revision) || 0,
     queueIds,
     processedIds: Array.isArray(previous?.processedIds) ? previous.processedIds.map(String) : [],
@@ -561,6 +561,8 @@ async function writeCheckpoint(metaRow, checkpoint, status = "running") {
   checkpoint.version = 4;
   checkpoint.execution = "github";
   checkpoint.status = status;
+  checkpoint.cloudSyncError = "";
+  checkpoint.cloudSyncedAt = new Date().toISOString();
   checkpoint.processedCount = checkpoint.processedIds.length;
   checkpoint.total = checkpoint.queueIds.length;
   checkpoint.revision = (Number(checkpoint.revision) || 0) + 1;
