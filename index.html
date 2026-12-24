@@ -251,7 +251,7 @@
   <div class="field full"><label for="book-title">TITRE *</label><input id="book-title" required placeholder="Titre du livre"></div>
   <div class="field"><label for="book-author">AUTEUR *</label><input id="book-author" required placeholder="Prénom Nom"></div>
   <div class="field"><label for="book-isbn">ISBN</label><div class="isbn-actions"><input id="book-isbn" placeholder="978…"><button type="button" class="secondary-btn" id="lookup-isbn">Rechercher</button><button type="button" class="secondary-btn" id="scan-isbn">Scanner</button><button type="button" class="secondary-btn" id="search-cover-web">Recherche web</button></div></div><div class="field full"><label for="book-cover">URL DE LA COUVERTURE (facultatif)</label><input id="book-cover" type="url" placeholder="https://…"></div>
-  <div class="field"><label for="book-genre">GENRE</label><input id="book-genre" list="genre-options" placeholder="Roman, Essai, SF…"><datalist id="genre-options"><option>Roman</option><option>Science-fiction</option><option>Fantasy</option><option>Polar</option><option>Histoire</option><option>Essai</option><option>Biographie</option><option>Philosophie</option><option>BD / Manga</option><option>Développement personnel</option></datalist></div>
+  <div class="field"><label for="book-genre">GENRES / THÈMES (séparés par virgule)</label><input id="book-genre" list="genre-options" placeholder="Fiction, Jeunesse, Français…"><datalist id="genre-options"><option>Fiction</option><option>Jeunesse</option><option>Non-fiction</option><option>Policier</option><option>Thriller</option><option>Science-fiction</option><option>Fantasy</option><option>Fantastique</option><option>Horreur</option><option>Romance</option><option>Roman historique</option><option>Histoire</option><option>Biographie</option><option>Philosophie</option><option>Psychologie</option><option>Poésie</option><option>Théâtre</option><option>Bande dessinée</option><option>Manga</option><option>Français</option><option>Anglais</option><option>Espagnol</option></datalist></div>
   <div class="field"><label for="book-format">FORMAT</label><select id="book-format"><option>EPUB</option><option>PDF</option><option>Broché</option><option>Poche</option><option>Relié</option><option>Numérique</option><option>Audio</option><option>Physique</option></select></div>
   <div class="field"><label for="book-year">ANNÉE DE PUBLICATION</label><input id="book-year" type="number" min="0" max="2100" placeholder="2024"></div>
   <div class="field"><label for="book-pages">NOMBRE DE PAGES</label><input id="book-pages" type="number" min="0" placeholder="320"></div>
@@ -1066,6 +1066,7 @@ async function runGenreScan(){
   if(!configured.googleBooks&&!configured.openLibrary&&!configured.bnf){toast('Sélectionne au moins une source.');return;}
   if(configured.googleBooks&&!getGoogleBooksApiKey())toast('Google Books sera ignoré : aucune clé API n’est enregistrée.');
   const sources={googleBooks:configured.googleBooks&&!!getGoogleBooksApiKey(),openLibrary:configured.openLibrary,bnf:configured.bnf};
+  if(!sources.googleBooks&&!sources.openLibrary&&!sources.bnf){toast('Aucune source accessible : configure la clé Google Books ou sélectionne Open Library / BnF.');return;}
   genreScanSourceAvailability={googleBooks:sources.googleBooks,openLibrary:sources.openLibrary,bnf:sources.bnf};
   const queue=books.slice();
   genreScanRunning=true;genreScanPaused=false;genreScanStopRequested=false;
@@ -1091,7 +1092,7 @@ async function runGenreScan(){
   };
   try{
     if(status)status.textContent='Démarrage : reclassification complète de '+queue.length.toLocaleString('fr-FR')+' livres.';
-    renderGenreScanProgress();
+    renderGenreScanUI();
     for(let i=0;i<queue.length;i++){
       await waitPaused();if(genreScanStopRequested)break;
       const book=queue[i];
