@@ -331,9 +331,9 @@ function writeGenreCheckpointLocal(checkpoint,bumpRevision=true){
 async function saveGenreCheckpointCloud(checkpoint){
   if(!accessToken||!metaSheetReady)return false;
   try{
-    await upsertMeta(GENRE_SCAN_CLOUD_CHECKPOINT_KEY,JSON.stringify(checkpoint));
     checkpoint.cloudSyncError='';
     checkpoint.cloudSyncedAt=new Date().toISOString();
+    await upsertMeta(GENRE_SCAN_CLOUD_CHECKPOINT_KEY,JSON.stringify(checkpoint));
     try{localStorage.setItem(GENRE_SCAN_CHECKPOINT_STORAGE,JSON.stringify(checkpoint));}catch{}
     return true;
   }catch(err){
@@ -356,6 +356,7 @@ function getGenreScanCheckpoint(){
   }
   if(local||cloud)return local||cloud;
 
+  if(!books.length)return null;
   const legacy=readLegacyGenreCheckpoint();
   if(!legacy)return null;
   const ids=books.map(book=>String(book.id));
@@ -1496,7 +1497,6 @@ async function runGenreScan(){
     }
   };
   try{
-    writeCheckpoint();
     if(status)status.textContent='Reprise par identifiants : '+processedSet.size.toLocaleString('fr-FR')+' livres terminés, '+remainingQueue.length.toLocaleString('fr-FR')+' restant(s). Prochain livre de la liste : n° '+nextGenreScanPosition(checkpoint,queueIds)+'. Sauvegarde locale immédiate et copie Sheets par lots.';
     renderGenreScanUI();
     await applyPendingUpdates();
