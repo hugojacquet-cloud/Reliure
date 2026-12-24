@@ -1,10 +1,16 @@
-const CACHE_NAME = 'reliure-shell-v29';
+const CACHE_NAME = 'reliure-shell-v30';
 const APP_SHELL = ['./', './index.html', './manifest.webmanifest', './icon.svg', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', event => {
   event.waitUntil(
     caches.open(CACHE_NAME)
-      .then(cache => cache.addAll(APP_SHELL))
+      .then(async cache => {
+        await Promise.all(APP_SHELL.map(async path => {
+          const response = await fetch(new Request(path, { cache: 'reload' }));
+          if (!response.ok) throw new Error('Impossible de mettre à jour ' + path);
+          await cache.put(path, response);
+        }));
+      })
       .then(() => self.skipWaiting())
   );
 });
@@ -24,7 +30,7 @@ self.addEventListener('fetch', event => {
 
   if (request.mode === 'navigate') {
     event.respondWith(
-      fetch(request).then(response => {
+      fetch(request, { cache: 'no-store' }).then(response => {
         const copy = response.clone();
         caches.open(CACHE_NAME).then(cache => cache.put('./index.html', copy));
         return response;
