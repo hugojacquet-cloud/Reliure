@@ -1085,7 +1085,7 @@ async function runGenreScan(){
       try{return {source:task[1],subjects:await task[2](),error:''};}
       catch(err){
         const message=String(err?.message||err);
-        if(/HTTP (4\d\d|5\d\d)|Failed to fetch|NetworkError|load failed|connexion impossible|délai dépassé|CORS/i.test(message))genreScanSourceAvailability[task[0]]=false;
+        if(/quota|HTTP (4\d\d|5\d\d)|Failed to fetch|NetworkError|load failed|connexion impossible|délai dépassé|CORS/i.test(message))genreScanSourceAvailability[task[0]]=false;
         return {source:task[1],subjects:[],error:task[1]+' : '+message};
       }
     }));
