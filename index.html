@@ -81,7 +81,7 @@
 <body>
 <div class="app">
 <aside class="sidebar" id="sidebar">
-  <div class="brand"><div class="brand-mark">R</div><div><div class="brand-name">Reliure</div><div class="brand-sub">Bibliothèque personnelle</div><div class="brand-version">Version 1.4.14 · 24/12/2026</div></div></div>
+  <div class="brand"><div class="brand-mark">R</div><div><div class="brand-name">Reliure</div><div class="brand-sub">Bibliothèque personnelle</div><div class="brand-version">Version 1.4.15 · 24/12/2026</div></div></div>
   <div class="nav-label">Ma collection</div>
   <button class="nav-item active" data-page="library"><span class="nav-icon">▤</span> Tous les livres <span class="nav-count" id="side-total">0</span></button>
   <button class="nav-item" data-page="reading"><span class="nav-icon">◷</span> En cours de lecture <span class="nav-count" id="side-reading">0</span></button>
@@ -977,48 +977,56 @@ function renderIsbnGroupClassification(){
   if(!accessToken||!metaSheetReady){
     summary.textContent='Connecte-toi à Google Sheets pour compter les livres à réorganiser.';
     button.disabled=true;
-    button.textContent='Réorganiser les onglets selon l’ISBN';
+    button.textContent='Connexion Google requise';
     return;
   }
-  if(summary.dataset.sheetSnapshotError==='1'){
-    button.disabled=isbnGroupClassificationRunning||coverScanRunning||isbnMatchRunning;
-    button.textContent='Réessayer la lecture des compteurs';
-    return;
-  }
-  button.disabled=true;
-  button.textContent=isbnGroupClassificationRunning?'Réorganisation en cours…':'Actualisation des compteurs…';
-  if(summary.dataset.sheetSnapshotReady==='1'||summary.dataset.sheetSnapshotLoading==='1')return;
+  if(summary.dataset.sheetSnapshotLoading==='1'||summary.dataset.sheetSnapshotReady==='1'||summary.dataset.sheetSnapshotError==='1')return;
+  const withIsbn=books.filter(bookHasValidIsbn).length;
+  const withoutIsbn=books.length-withIsbn;
+  summary.textContent='Données chargées dans Reliure : '+books.length.toLocaleString('fr-FR')+' livres, dont '+withIsbn.toLocaleString('fr-FR')+' avec ISBN valide et '+withoutIsbn.toLocaleString('fr-FR')+' sans ISBN valide. Ces compteurs ne sont pas encore revalidés directement depuis Google Sheets.';
+  button.disabled=isbnGroupClassificationRunning||coverScanRunning||isbnMatchRunning;
+  button.textContent='Lire les compteurs depuis Google Sheets';
+}
+async function refreshIsbnGroupCounters(){
+  const summary=document.getElementById('isbn-group-summary');
+  const button=document.getElementById('isbn-group-classify');
+  if(!summary||!button||summary.dataset.sheetSnapshotLoading==='1')return;
   summary.dataset.sheetSnapshotLoading='1';
-  summary.textContent='Lecture directe des deux onglets Google Sheets…';
-  const refreshTimeout=new Promise((_,reject)=>setTimeout(
-    ()=>reject(new Error('La lecture des deux onglets n’a pas répondu en 35 secondes. Aucune modification du classeur n’a été effectuée.')),
-    35000
-  ));
-  Promise.race([buildIsbnSheetMovePlan(),refreshTimeout]).then(plan=>{
+  summary.dataset.sheetSnapshotReady='0';
+  summary.dataset.sheetSnapshotError='0';
+  button.disabled=true;
+  button.textContent='Lecture Google Sheets…';
+  summary.textContent='Étape 1/2 : vérification de l’accès au classeur Google Sheets…';
+  let watchdog;
+  try{
+    const timeout=new Promise((_,reject)=>{watchdog=setTimeout(()=>reject(new Error('Délai global dépassé après 20 secondes.')),20000);});
+    const plan=await Promise.race([buildIsbnSheetMovePlan(message=>{
+      summary.textContent=message;
+    }),timeout]);
     const withIsbn=plan.allBooks.filter(bookHasValidIsbn).length;
     const withoutIsbn=plan.allBooks.length-withIsbn;
-    summary.textContent=plan.allBooks.length.toLocaleString('fr-FR')+' livres · '+withIsbn.toLocaleString('fr-FR')+' avec ISBN valide · '+withoutIsbn.toLocaleString('fr-FR')+' sans ISBN valide · '+plan.moveToLibrary.toLocaleString('fr-FR')+' à déplacer vers « Bibliothèque » · '+plan.moveToTriage.toLocaleString('fr-FR')+' à déplacer vers « A TRIER ».';
+    summary.textContent='Lecture Google Sheets réussie : '+plan.allBooks.length.toLocaleString('fr-FR')+' livres · '+withIsbn.toLocaleString('fr-FR')+' avec ISBN valide · '+withoutIsbn.toLocaleString('fr-FR')+' sans ISBN valide · '+plan.moveToLibrary.toLocaleString('fr-FR')+' à déplacer vers « Bibliothèque » · '+plan.moveToTriage.toLocaleString('fr-FR')+' à déplacer vers « A TRIER ».';
     summary.dataset.sheetSnapshotReady='1';
-    summary.dataset.sheetSnapshotError='0';
     button.disabled=isbnGroupClassificationRunning||coverScanRunning||isbnMatchRunning;
-    button.textContent=isbnGroupClassificationRunning?'Réorganisation en cours…':'Réorganiser les onglets selon l’ISBN';
-  }).catch(err=>{
+    button.textContent='Réorganiser les onglets selon l’ISBN';
+  }catch(err){
     summary.dataset.sheetSnapshotError='1';
-    summary.dataset.sheetSnapshotReady='0';
-    summary.textContent='Impossible de lire les compteurs Google Sheets : '+(err.message||'erreur inconnue')+'. Aucune réorganisation effectuée.';
-    button.disabled=false;
-    button.textContent='Réessayer la lecture des compteurs';
-  }).finally(()=>{
+    summary.textContent='Lecture Google Sheets impossible : '+(err.message||'erreur inconnue')+'. Aucune réorganisation effectuée.';
+    button.disabled=isbnGroupClassificationRunning||coverScanRunning||isbnMatchRunning;
+    button.textContent='Réessayer la lecture Google Sheets';
+  }finally{
+    if(watchdog)clearTimeout(watchdog);
     summary.dataset.sheetSnapshotLoading='0';
-  });
+  }
 }
 function sheetColumnLetter(columnCount){
   let n=Number(columnCount)||0,result='';
   while(n>0){const remainder=(n-1)%26;result=String.fromCharCode(65+remainder)+result;n=Math.floor((n-1)/26);}
   return result;
 }
-async function buildIsbnSheetMovePlan(){
-  const info=await googleApi('spreadsheets/'+CONFIG.SPREADSHEET_ID+'?fields=sheets.properties(sheetId,title,gridProperties(rowCount,columnCount))',{},30000);
+async function buildIsbnSheetMovePlan(onProgress){
+  if(onProgress)onProgress('Étape 1/2 : lecture des paramètres du classeur…');
+  const info=await googleApi('spreadsheets/'+CONFIG.SPREADSHEET_ID+'?fields=sheets.properties(sheetId,title,gridProperties(rowCount,columnCount))',{},12000);
   const properties={};
   (info.sheets||[]).forEach(item=>{
     const p=item.properties||{};
@@ -1030,11 +1038,12 @@ async function buildIsbnSheetMovePlan(){
   if(mainColumns<41||triColumns<41||mainColumns!==triColumns)throw new Error('Les deux onglets n’ont pas la même structure de colonnes (A:AO ou au-delà). Aucun déplacement n’a été effectué.');
   const columnEnd=sheetColumnLetter(mainColumns);
   const mainRange="'Bibliothèque'!A1:"+columnEnd,triRange="'A TRIER'!A1:"+columnEnd;
+  if(onProgress)onProgress('Étape 2/2 : Google répond. Lecture des lignes des deux onglets…');
   const [mainValues,mainFormulas,triValues,triFormulas]=await Promise.all([
-    googleApi(valuesPath(mainRange),{},30000),
-    googleApi(valuesPath(mainRange)+'?valueRenderOption=FORMULA',{},30000),
-    googleApi(valuesPath(triRange),{},30000),
-    googleApi(valuesPath(triRange)+'?valueRenderOption=FORMULA',{},30000)
+    googleApi(valuesPath(mainRange),{},12000),
+    googleApi(valuesPath(mainRange)+'?valueRenderOption=FORMULA',{},12000),
+    googleApi(valuesPath(triRange),{},12000),
+    googleApi(valuesPath(triRange)+'?valueRenderOption=FORMULA',{},12000)
   ]);
   const mainRows=mainValues.values||[],triRows=triValues.values||[];
   const mainFormulaRows=mainFormulas.values||[],triFormulaRows=triFormulas.values||[];
@@ -2120,14 +2129,8 @@ document.getElementById('cover-scan-retry').onchange=renderMaintenance;
 document.getElementById('isbn-match-start').onclick=runIsbnMatchScan;
 document.getElementById('isbn-group-classify').onclick=()=>{
   const summary=document.getElementById('isbn-group-summary');
-  if(summary?.dataset.sheetSnapshotError==='1'){
-    summary.dataset.sheetSnapshotError='0';
-    summary.dataset.sheetSnapshotReady='0';
-    summary.dataset.sheetSnapshotLoading='0';
-    renderIsbnGroupClassification();
-    return;
-  }
-  classifyBooksByIsbn();
+  if(summary?.dataset.sheetSnapshotReady==='1')classifyBooksByIsbn();
+  else refreshIsbnGroupCounters();
 };
 document.getElementById('isbn-match-pause').onclick=()=>{if(isbnMatchRunning){isbnMatchPaused=!isbnMatchPaused;renderIsbnMatchProgress();}};
 document.getElementById('isbn-match-stop').onclick=()=>{if(isbnMatchRunning){isbnMatchStopRequested=true;isbnMatchPaused=false;document.getElementById('isbn-match-status').textContent='Arrêt demandé. Enregistrement du livre en cours…';}};
