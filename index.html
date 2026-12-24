@@ -92,7 +92,7 @@
 <body>
 <div class="app">
 <aside class="sidebar" id="sidebar">
-  <div class="brand"><div class="brand-mark">R</div><div><div class="brand-name">Reliure</div><div class="brand-sub">Bibliothèque personnelle</div><div class="brand-version">Version 1.4.20 · 24/12/2026</div></div></div>
+  <div class="brand"><div class="brand-mark">R</div><div><div class="brand-name">Reliure</div><div class="brand-sub">Bibliothèque personnelle</div><div class="brand-version">Version 1.4.21 · 24/12/2026</div></div></div>
   <div class="nav-label">Ma collection</div>
   <button class="nav-item active" data-page="library"><span class="nav-icon">▤</span> Tous les livres <span class="nav-count" id="side-total">0</span></button>
   <button class="nav-item" data-page="reading"><span class="nav-icon">◷</span> En cours de lecture <span class="nav-count" id="side-reading">0</span></button>
@@ -179,13 +179,22 @@
   <div class="panel isbn-match-panel">
     <h3>3. Retrouver les ISBN manquants</h3>
     <p class="subtitle">Recherche par titre et auteur. Les correspondances restent des propositions : aucun ISBN ne sera ajouté sans ta validation.</p>
+    <div class="google-books-key-config" id="isbn-source-config">
+      <label>Sources de recherche ISBN</label>
+      <label class="maintenance-check"><input type="checkbox" id="isbn-source-google" checked> Google Books — nécessite la clé API configurée dans « 2. Scan global des couvertures »</label>
+      <label class="maintenance-check"><input type="checkbox" id="isbn-source-openlibrary" checked> Open Library</label>
+      <label class="maintenance-check"><input type="checkbox" id="isbn-source-bnf" checked> BnF</label>
+      <label class="maintenance-check"><input type="checkbox" disabled> Sudoc — suspendu : accès direct bloqué par CORS depuis l’application</label>
+      <div class="maintenance-status" id="isbn-source-status">Les choix sont enregistrés sur cet appareil. Ordre de recherche : Google Books, Open Library, puis BnF.</div>
+      <p class="maintenance-note">Les sources cochées sont utilisées lors de la prochaine recherche. Sudoc ne sera réactivé qu’avec un relais serveur ; le blocage CORS ne se corrige pas dans le navigateur.</p>
+    </div>
     <div class="google-books-key-config">
       <label for="nudger-isbn-file">Base ISBN ouverte de Nudger (import local, facultatif)</label>
       <div class="google-books-key-row">
         <input id="nudger-isbn-file" type="file" accept=".csv,text/csv">
         <button class="secondary-btn" id="nudger-import-open" type="button">Importer le CSV</button>
       </div>
-      <div class="maintenance-status" id="nudger-import-status">Aucun fichier importé. Cette base est facultative ; les recherches Sudoc, BnF et Open Library fonctionnent sans elle.</div>
+      <div class="maintenance-status" id="nudger-import-status">Aucun fichier importé. Cette base est facultative ; elle complète les recherches Google Books, Open Library et BnF.</div>
       <p class="maintenance-note">Télécharge l’export depuis <a href="https://nudger.fr/opendata/isbn" target="_blank" rel="noopener noreferrer">Nudger Open Data</a> (ZIP d’environ 374 Mo, actualisé chaque semaine), puis extrais le CSV avant de l’importer ici. Le fichier est traité localement dans ce navigateur et n’est pas envoyé à un serveur. Il ne contient pas les auteurs : les résultats sont des propositions faibles fondées sur le titre, à vérifier manuellement. Import recommandé depuis un ordinateur. Données réutilisées selon la licence ODbL 1.0, avec attribution à Nudger.</p>
     </div>
     <div class="maintenance-summary" id="isbn-match-summary">Connecte-toi à Google Sheets pour compter les livres sans ISBN.</div>
@@ -196,7 +205,7 @@
       <button class="danger-btn" id="isbn-match-stop" disabled>Arrêter</button>
     </div>
     <div class="scan-progress"><div class="scan-progress-fill" id="isbn-match-progress"></div></div>
-    <div class="maintenance-status" id="isbn-match-status">Recherche Google Books (si clé configurée) → Open Library → Sudoc → BnF. Les propositions restent à valider manuellement.</div>
+    <div class="maintenance-status" id="isbn-match-status">Les sources cochées sont interrogées dans l’ordre choisi ci-dessus. Les propositions restent à valider manuellement.</div>
     <div class="scan-counts" id="isbn-match-counts"></div>
     <div class="maintenance-actions isbn-match-filter" id="isbn-match-view-switch" aria-label="Filtrer les résultats ISBN">
       <button class="secondary-btn active" type="button" data-isbn-match-view="proposals">Propositions (0)</button>
@@ -206,7 +215,7 @@
       <button class="danger-btn" type="button" id="isbn-match-retry-errors" disabled>Relancer les erreurs</button>
     </div>
     <div class="isbn-match-results" id="isbn-match-results"></div>
-    <p class="maintenance-note">Les scores mesurent la similarité du titre et de l’auteur : ce ne sont pas des probabilités. Le Sudoc est interrogé au maximum à raison d’une requête par seconde ; s’il est bloqué par le navigateur, cette limite est signalée une seule fois et les recherches concernées restent partielles. Open Library est réessayé automatiquement en cas d’incident réseau. Les propositions Nudger reposent sur le titre seul, car son export ne contient pas les auteurs. Garde Reliure ouverte pendant le traitement.</p>
+    <p class="maintenance-note">Les scores mesurent la similarité du titre et de l’auteur : ce ne sont pas des probabilités. Open Library est réessayé automatiquement en cas d’incident réseau. Sudoc est temporairement suspendu à cause du blocage CORS de son service depuis le navigateur. Les propositions Nudger reposent sur le titre seul, car son export ne contient pas les auteurs. Garde Reliure ouverte pendant le traitement.</p>
   </div>
 
   <div class="panel isbn-match-panel">
@@ -254,7 +263,7 @@
 <input type="file" id="import-file" accept="application/json,.json" hidden>
 <script src="https://accounts.google.com/gsi/client"></script>
 <script src="https://unpkg.com/@zxing/library@0.21.3/umd/index.min.js"></script>
-<script src="./isbn-sources.js?v=2"></script>
+<script src="./isbn-sources.js?v=3"></script>
 <script>
 const CONFIG={
   GOOGLE_CLIENT_ID:'321621199281-mat2r5rkt2jfv6bbkhrpsguh2fk6smp0.apps.googleusercontent.com',
@@ -263,6 +272,8 @@ const CONFIG={
   META_SHEET:'Reliure - Données'
 };
 const GOOGLE_BOOKS_API_KEY_STORAGE='reliure_google_books_api_key';
+const ISBN_SOURCE_STORAGE='reliure_isbn_sources';
+const DEFAULT_ISBN_SOURCES={googleBooks:true,openLibrary:true,bnf:true};
 try{localStorage.removeItem('reliure_isbndb_api_key');}catch{}
 const palette=[['#31594d','#83a28a'],['#9b5948','#d6a17f'],['#343f61','#8b9ab2'],['#82704c','#c7b27c'],['#514a68','#a19ab8'],['#435f72','#9bb6bd'],['#6d454e','#bd8990'],['#555d42','#a2a979']];
 let books=[],groups=[],quick='all',page='library',view='grid',activeGroup=null,editingBook=null,editingGroup=null,toastTimer,currentPage=1;
@@ -1529,12 +1540,57 @@ function saveGoogleBooksApiKey(){
   try{localStorage.setItem(GOOGLE_BOOKS_API_KEY_STORAGE,key);}
   catch{toast('Impossible d’enregistrer la clé dans ce navigateur.');return;}
   if(input)input.value='';
-  renderGoogleBooksKeyStatus();toast('Clé Google Books enregistrée sur cet appareil.');
+  renderGoogleBooksKeyStatus();updateIsbnSourceStatus();toast('Clé Google Books enregistrée sur cet appareil.');
 }
 function clearGoogleBooksApiKey(){
   try{localStorage.removeItem(GOOGLE_BOOKS_API_KEY_STORAGE);}catch{}
   const input=document.getElementById('google-books-api-key');if(input)input.value='';
-  renderGoogleBooksKeyStatus();toast('Clé Google Books effacée de cet appareil.');
+  renderGoogleBooksKeyStatus();updateIsbnSourceStatus();toast('Clé Google Books effacée de cet appareil.');
+}
+function getIsbnSourceSettings(){
+  try{
+    const saved=JSON.parse(localStorage.getItem(ISBN_SOURCE_STORAGE)||'null');
+    return {...DEFAULT_ISBN_SOURCES,...(saved&&typeof saved==='object'?saved:{})};
+  }catch{return {...DEFAULT_ISBN_SOURCES};}
+}
+function getIsbnSourceSelections(){
+  return {
+    googleBooks:document.getElementById('isbn-source-google')?.checked??true,
+    openLibrary:document.getElementById('isbn-source-openlibrary')?.checked??true,
+    bnf:document.getElementById('isbn-source-bnf')?.checked??true
+  };
+}
+function selectedIsbnSources(){
+  const selections=getIsbnSourceSelections();
+  return {...selections,googleBooks:selections.googleBooks&&Boolean(getGoogleBooksApiKey())};
+}
+function updateIsbnSourceStatus(){
+  const status=document.getElementById('isbn-source-status');
+  if(!status)return;
+  const selections=getIsbnSourceSelections(),active=selectedIsbnSources();
+  const labels=[active.googleBooks?'Google Books':'',active.openLibrary?'Open Library':'',active.bnf?'BnF':''].filter(Boolean);
+  status.textContent='Sources actives : '+(labels.join(' → ')||'aucune')+'.'
+    +(selections.googleBooks&&!getGoogleBooksApiKey()?' Google Books est cochée mais ignorée tant que la clé API n’est pas configurée.':'');
+}
+function saveIsbnSourceSettings(){
+  const selections=getIsbnSourceSelections();
+  try{localStorage.setItem(ISBN_SOURCE_STORAGE,JSON.stringify(selections));}
+  catch{toast('Impossible d’enregistrer les sources sur cet appareil.');return;}
+  updateIsbnSourceStatus();
+}
+function initIsbnSourceSettings(){
+  const settings=getIsbnSourceSettings();
+  const fields={
+    googleBooks:document.getElementById('isbn-source-google'),
+    openLibrary:document.getElementById('isbn-source-openlibrary'),
+    bnf:document.getElementById('isbn-source-bnf')
+  };
+  Object.entries(fields).forEach(([key,field])=>{
+    if(!field)return;
+    field.checked=Boolean(settings[key]);
+    field.addEventListener('change',saveIsbnSourceSettings);
+  });
+  updateIsbnSourceStatus();
 }
 function renderCoverScanProgress(){
   renderCoverScanErrors();
@@ -2020,29 +2076,25 @@ function mergeIsbnCandidates(candidates){
     .sort((a,b)=>b.score-a.score).slice(0,6);
 }
 async function findIsbnMatchesForBook(book){
-  const candidates=[],errors=[];
+  const candidates=[],errors=[],sources=selectedIsbnSources();
   (book.isbnSuggestions||[]).filter(candidate=>String(candidate.source||'').includes('Nudger'))
     .forEach(candidate=>candidates.push(candidate));
-  try{candidates.push(...await searchGoogleBookMatches(book));}
-  catch(err){errors.push('Google Books : '+(err.message||'erreur'));}
+  if(sources.googleBooks){
+    try{candidates.push(...await searchGoogleBookMatches(book));}
+    catch(err){errors.push('Google Books : '+(err.message||'erreur'));}
+  }
   let best=mergeIsbnCandidates(candidates);
-  if(!best.length||best[0].score<92){
+  if(sources.openLibrary&&(!best.length||best[0].score<92)){
     try{candidates.push(...await searchOpenLibraryMatches(book));}
     catch(err){errors.push('Open Library : '+(err.message||'erreur'));}
     best=mergeIsbnCandidates(candidates);
   }
-  if(!best.length||best[0].score<92){
-    try{candidates.push(...await searchSudocMatches(book));}
-    catch(err){
-      if(!sudocUnavailableReason)errors.push('Sudoc : '+(err.message||'erreur'));
-    }
+  if(sources.bnf&&(!best.length||best[0].score<90)){
+    try{candidates.push(...await searchBnfMatches(book));}
+    catch(err){errors.push('BnF : '+(err.message||'erreur'));}
     best=mergeIsbnCandidates(candidates);
   }
-  if(!best.length||best[0].score<90){
-    try{candidates.push(...await searchBnfMatches(book));best=mergeIsbnCandidates(candidates);}
-    catch(err){errors.push('BnF : '+(err.message||'erreur'));}
-  }
-  return {candidates:best,errors,incomplete:!sudocAvailable};
+  return {candidates:best,errors};
 }
 function bookHasValidIsbn(book){return [book?.isbn13,book?.isbn,book?.isbn10].some(isbnChecksumValid);}
 function isbnMatchQueue(retry=false){
@@ -2094,9 +2146,9 @@ function renderIsbnMatchResults(){
         const meta=[candidate.isbn,candidate.publisher,candidate.year,candidate.language,candidate.format,candidate.pages?candidate.pages+' p.':'',candidate.source].filter(Boolean).join(' · ');
         const sourceLink=/^https:\/\//i.test(candidate.sourceUrl||'')?'<a href="'+esc(candidate.sourceUrl)+'" target="_blank" rel="noopener noreferrer">Notice source</a>':'';
         const coverLink=/^https:\/\//i.test(candidate.cover||'')?'<a href="'+esc(candidate.cover)+'" target="_blank" rel="noopener noreferrer">Couverture</a>':'';
-        return '<div class="isbn-match-candidate"><div class="isbn-match-book-head"><strong>'+esc(candidate.title||'Titre non renseigné')+'</strong><span class="match-confidence '+confidence+'">'+(Number(candidate.score)||0)+' / 100</span></div><div class="isbn-match-meta">'+esc(candidate.author||'Auteur non renseigné')+'<br>'+esc(meta)+(candidate.note?'<br><em>'+esc(candidate.note)+'</em>':'')+'</div><div class="isbn-match-actions">'+sourceLink+coverLink+'<button class="primary-btn" data-accept-isbn="'+esc(book.id)+'" data-candidate-index="'+index+'">Valider cet ISBN</button><button class="isbn-match-candidate-dismiss" data-dismiss-isbn="'+esc(book.id)+'" data-candidate-index="'+index+'" type="button">Écarter</button></div></div>';
+        return '<div class="isbn-match-candidate"><div class="isbn-match-book-head"><strong>'+esc(candidate.title||'Titre non renseigné')+'</strong><span class="match-confidence '+confidence+'">'+(Number(candidate.score)||0)+' / 100</span></div><div class="isbn-match-meta">'+esc(candidate.author||'Auteur non renseigné')+'<br>'+esc(meta)+(candidate.note?'<br><em>'+esc(candidate.note)+'</em>':'')+'</div><div class="isbn-match-actions">'+sourceLink+coverLink+'<button class="primary-btn" data-accept-isbn="'+esc(book.id)+'" data-candidate-index="'+index+'">Valider cet ISBN</button></div></div>';
       }).join('');
-      return '<article class="isbn-match-book"><div class="isbn-match-book-head"><div><div class="isbn-match-book-title">'+esc(book.title)+'</div><div class="isbn-match-book-author">'+esc(book.author)+'</div></div><span class="match-confidence">'+book.isbnSuggestions.length+' proposition(s)</span></div>'+candidates+'</article>';
+      return '<article class="isbn-match-book"><div class="isbn-match-book-head"><div><div class="isbn-match-book-title">'+esc(book.title)+'</div><div class="isbn-match-book-author">'+esc(book.author)+'</div></div><div style="display:flex;align-items:center;gap:7px;flex-wrap:wrap;justify-content:flex-end"><span class="match-confidence">'+book.isbnSuggestions.length+' proposition(s)</span><button class="isbn-match-candidate-dismiss" data-dismiss-isbn-book="'+esc(book.id)+'" type="button">Écarter toutes les propositions</button></div></div>'+candidates+'</article>';
     }).join('')+(proposalBooks.length>visible.length?'<div class="isbn-match-empty">40 livres affichés sur '+proposalBooks.length+'. Valide ou écarte les propositions affichées pour afficher les suivantes.</div>':'');
   };
   const renderErrors=()=>{
@@ -2123,29 +2175,29 @@ function renderIsbnMatchResults(){
   }
   host.innerHTML=html;
   host.querySelectorAll('[data-accept-isbn]').forEach(button=>button.addEventListener('click',()=>acceptIsbnSuggestion(button.dataset.acceptIsbn,Number(button.dataset.candidateIndex))));
-  host.querySelectorAll('[data-dismiss-isbn]').forEach(button=>button.addEventListener('click',()=>dismissIsbnSuggestion(button.dataset.dismissIsbn,Number(button.dataset.candidateIndex))));
+  host.querySelectorAll('[data-dismiss-isbn-book]').forEach(button=>button.addEventListener('click',()=>dismissIsbnSuggestions(button.dataset.dismissIsbnBook)));
 }
-async function dismissIsbnSuggestion(bookId,index){
+async function dismissIsbnSuggestions(bookId){
   const book=books.find(item=>item.id===bookId);
-  if(!book||!Array.isArray(book.isbnSuggestions)||!book.isbnSuggestions[index])return;
-  const dismissed=book.isbnSuggestions[index];
-  book.isbnSuggestions=book.isbnSuggestions.filter((candidate,candidateIndex)=>candidateIndex!==index);
-  if(!book.isbnSuggestions.length)book.isbnSearchResult='propositions écartées';
+  if(!book||!Array.isArray(book.isbnSuggestions)||!book.isbnSuggestions.length)return;
+  const count=book.isbnSuggestions.length;
+  book.isbnSuggestions=[];
+  book.isbnSearchResult='propositions écartées';
   dirtyBooks.add(book.id);
   const status=document.getElementById('isbn-match-status');
-  if(status)status.textContent='Suppression de la proposition '+(dismissed.isbn||'')+' pour « '+book.title+' »…';
+  if(status)status.textContent='Écartement des '+count+' propositions de « '+book.title+' »…';
   renderIsbnMatchSummary();
   renderIsbnMatchResults();
   renderMaintenance();
   try{
     await persistMetadataBooksInBatches([book],status,1);
-    if(status)status.textContent='Proposition écartée et enregistrée pour « '+book.title+' ».';
-    toast('Proposition écartée : '+(dismissed.isbn||'ISBN'));
+    if(status)status.textContent='Toutes les propositions ont été écartées et enregistrées pour « '+book.title+' ».';
+    toast(count+' proposition(s) écartée(s) pour ce livre.');
     renderIsbnMatchSummary();
     renderIsbnMatchResults();
     renderMaintenance();
   }catch(err){
-    if(status)status.textContent='La proposition a été écartée dans cette session, mais son enregistrement a échoué : '+(err.message||err)+'. Elle reste en attente dans « Enregistrements en attente ».';
+    if(status)status.textContent='Les propositions ont été écartées dans cette session, mais leur enregistrement a échoué : '+(err.message||err)+'. Elles restent en attente dans « Enregistrements en attente ».';
     toast('Échec de l’enregistrement de la suppression.');
     renderMaintenance();
   }
@@ -2187,11 +2239,12 @@ function renderIsbnMatchSummary(){
 async function runIsbnMatchScan(onlyErrors=false){
   if(isbnMatchRunning){if(isbnMatchPaused){isbnMatchPaused=false;renderIsbnMatchProgress();}return;}
   if(!accessToken||!books.length){toast('Connecte-toi à Google Sheets avant de lancer la recherche.');return;}
+  const sources=selectedIsbnSources();
+  if(!Object.values(sources).some(Boolean)){toast('Sélectionne au moins une source ISBN et configure la clé Google Books si nécessaire.');return;}
   const retry=document.getElementById('isbn-match-retry')?.checked||false;
   const baseQueue=isbnMatchQueue(retry);
   const queue=onlyErrors?baseQueue.filter(book=>String(book.isbnSearchResult||'').toLowerCase().startsWith('erreur')):baseQueue;
   if(!queue.length){toast('Aucun livre sans ISBN avec titre et auteur à rechercher.');renderIsbnMatchSummary();return;}
-  sudocAvailable=true;sudocUnavailableReason='';sudocFailureReported=false;
   isbnMatchRunning=true;isbnMatchPaused=false;isbnMatchStopRequested=false;
   isbnMatchStats={total:queue.length,processed:0,proposed:0,high:0,missing:0,errors:0};
   const status=document.getElementById('isbn-match-status');let pending=[];
@@ -2209,10 +2262,8 @@ async function runIsbnMatchScan(onlyErrors=false){
       if(result.candidates.length){
         book.isbnSearchResult='propositions';isbnMatchStats.proposed++;
         if(result.candidates[0].score>=90)isbnMatchStats.high++;
-      }else if(result.errors.length||result.incomplete){
-        const details=[...result.errors];
-        if(result.incomplete)details.push('recherche partielle : Sudoc inaccessible depuis ce navigateur ; absence d’ISBN non confirmée');
-        book.isbnSearchResult='erreur : '+details.join(' ; ').slice(0,450);isbnMatchStats.errors++;
+      }else if(result.errors.length){
+        book.isbnSearchResult='erreur : '+result.errors.join(' ; ').slice(0,450);isbnMatchStats.errors++;
       }else{
         book.isbnSearchResult='introuvable';isbnMatchStats.missing++;
       }
@@ -2229,7 +2280,8 @@ async function runIsbnMatchScan(onlyErrors=false){
         :isbnMatchStats.processed===isbnMatchStats.total
           ?'Recherche terminée. Les propositions restent à valider manuellement.'
           :'Recherche interrompue. Les résultats traités ont été enregistrés ; relance-la pour continuer.';
-      status.textContent=completion+(sudocUnavailableReason?' '+sudocUnavailableReason+' Les livres sans proposition sont classés en recherche partielle, pas comme introuvables.':'');
+      const activeSources=[sources.googleBooks?'Google Books':'',sources.openLibrary?'Open Library':'',sources.bnf?'BnF':''].filter(Boolean).join(' → ');
+      status.textContent=completion+' Sources utilisées : '+activeSources+'.';
     }
   }catch(err){
     let message=err.message||'Erreur inconnue';
@@ -2375,7 +2427,7 @@ document.getElementById('stop-scanner').onclick=stopBarcodeScanner;
 document.getElementById('scanner-manual').onclick=()=>{stopBarcodeScanner();closeModal('scanner-modal');document.getElementById('book-isbn').focus()};
 document.querySelectorAll('[data-close="scanner-modal"]').forEach(b=>b.addEventListener('click',stopBarcodeScanner));
 document.getElementById('scanner-modal').addEventListener('click',e=>{if(e.target.id==='scanner-modal')stopBarcodeScanner()});
-setupInstallPrompt();if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('./service-worker.js?v=36',{updateViaCache:'none'}).then(reg=>reg.update()).catch(err=>console.warn('Actualisation du cache Reliure impossible :',err)));
+initIsbnSourceSettings();setupInstallPrompt();if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('./service-worker.js?v=37',{updateViaCache:'none'}).then(reg=>reg.update()).catch(err=>console.warn('Actualisation du cache Reliure impossible :',err)));
 setConnectionLabel('Non connecté',false);updateCounts();renderSidebarGroups();renderBooks();renderGroups();renderMaintenance();restoreGoogleSession();
 </script>
 </body>
