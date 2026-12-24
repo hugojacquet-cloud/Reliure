@@ -81,7 +81,7 @@
 <body>
 <div class="app">
 <aside class="sidebar" id="sidebar">
-  <div class="brand"><div class="brand-mark">R</div><div><div class="brand-name">Reliure</div><div class="brand-sub">Bibliothèque personnelle</div><div class="brand-version">Version 1.4.10 · 24/12/2026</div></div></div>
+  <div class="brand"><div class="brand-mark">R</div><div><div class="brand-name">Reliure</div><div class="brand-sub">Bibliothèque personnelle</div><div class="brand-version">Version 1.4.11 · 24/12/2026</div></div></div>
   <div class="nav-label">Ma collection</div>
   <button class="nav-item active" data-page="library"><span class="nav-icon">▤</span> Tous les livres <span class="nav-count" id="side-total">0</span></button>
   <button class="nav-item" data-page="reading"><span class="nav-icon">◷</span> En cours de lecture <span class="nav-count" id="side-reading">0</span></button>
@@ -243,7 +243,7 @@ let isbnMatchRunning=false,isbnMatchPaused=false,isbnMatchStopRequested=false,is
 let isbnGroupClassificationRunning=false;
 const DEFAULT_GROUPS=[{id:'g-tri',name:'À trier',icon:'⌕',color:'#b59a58',description:'Entrées de l’onglet « A TRIER » du classeur.'}];
 function setConnectionLabel(label,connected=false){const el=document.getElementById('connection-label'),btn=document.getElementById('connect-btn');if(el)el.textContent=label;if(btn)btn.textContent=connected?'Déconnexion':'Connexion Google';}
-function googleApi(path,options={}){if(!accessToken)throw new Error('Connexion Google requise.');return fetch('https://sheets.googleapis.com/v4/'+path,{...options,cache:'no-store',headers:{Authorization:'Bearer '+accessToken,'Content-Type':'application/json',...(options.headers||{})}}).then(async r=>{let data={};try{data=await r.json()}catch{}if(!r.ok){if(r.status===401){sessionStorage.removeItem('reliure_auth');accessToken=null;accessTokenExpiresAt=0;setConnectionLabel('Session Google expirée',false)}const msg=data?.error?.message||('Erreur Google Sheets ('+r.status+')');throw new Error(msg)}return data})}
+function googleApi(path,options={},timeoutMs=0){if(!accessToken)throw new Error('Connexion Google requise.');const controller=timeoutMs?new AbortController():null;let timer=null;if(controller)timer=setTimeout(()=>controller.abort(),timeoutMs);return fetch('https://sheets.googleapis.com/v4/'+path,{...options,cache:'no-store',...(controller?{signal:controller.signal}:{}),headers:{Authorization:'Bearer '+accessToken,'Content-Type':'application/json',...(options.headers||{})}}).then(async r=>{let data={};try{data=await r.json()}catch{}if(!r.ok){if(r.status===401){sessionStorage.removeItem('reliure_auth');accessToken=null;accessTokenExpiresAt=0;setConnectionLabel('Session Google expirée',false)}const msg=data?.error?.message||('Erreur Google Sheets ('+r.status+')');throw new Error(msg)}return data}).catch(err=>{if(err?.name==='AbortError')throw new Error('Délai dépassé après '+Math.round(timeoutMs/1000)+' s lors de la lecture Google Sheets. Vérifie la connexion puis réessaie.');throw err}).finally(()=>{if(timer)clearTimeout(timer)})}
 function valuesPath(range){return 'spreadsheets/'+CONFIG.SPREADSHEET_ID+'/values/'+encodeURIComponent(range)}
 async function readValues(range){const d=await googleApi(valuesPath(range));return d.values||[]}
 async function updateValues(range,values){return googleApi(valuesPath(range)+'?valueInputOption=RAW',{method:'PUT',body:JSON.stringify({values})})}
@@ -1005,7 +1005,7 @@ function sheetColumnLetter(columnCount){
   return result;
 }
 async function buildIsbnSheetMovePlan(){
-  const info=await googleApi('spreadsheets/'+CONFIG.SPREADSHEET_ID+'?fields=sheets.properties(sheetId,title,gridProperties(rowCount,columnCount))');
+  const info=await googleApi('spreadsheets/'+CONFIG.SPREADSHEET_ID+'?fields=sheets.properties(sheetId,title,gridProperties(rowCount,columnCount))',{},30000);
   const properties={};
   (info.sheets||[]).forEach(item=>{
     const p=item.properties||{};
@@ -1018,10 +1018,10 @@ async function buildIsbnSheetMovePlan(){
   const columnEnd=sheetColumnLetter(mainColumns);
   const mainRange="'Bibliothèque'!A1:"+columnEnd,triRange="'A TRIER'!A1:"+columnEnd;
   const [mainValues,mainFormulas,triValues,triFormulas]=await Promise.all([
-    googleApi(valuesPath(mainRange)),
-    googleApi(valuesPath(mainRange)+'?valueRenderOption=FORMULA'),
-    googleApi(valuesPath(triRange)),
-    googleApi(valuesPath(triRange)+'?valueRenderOption=FORMULA')
+    googleApi(valuesPath(mainRange),{},30000),
+    googleApi(valuesPath(mainRange)+'?valueRenderOption=FORMULA',{},30000),
+    googleApi(valuesPath(triRange),{},30000),
+    googleApi(valuesPath(triRange)+'?valueRenderOption=FORMULA',{},30000)
   ]);
   const mainRows=mainValues.values||[],triRows=triValues.values||[];
   const mainFormulaRows=mainFormulas.values||[],triFormulaRows=triFormulas.values||[];
