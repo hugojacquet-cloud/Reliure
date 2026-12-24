@@ -81,7 +81,7 @@
 <body>
 <div class="app">
 <aside class="sidebar" id="sidebar">
-  <div class="brand"><div class="brand-mark">R</div><div><div class="brand-name">Reliure</div><div class="brand-sub">Bibliothèque personnelle</div><div class="brand-version">Version 1.4.9 · 24/12/2026</div></div></div>
+  <div class="brand"><div class="brand-mark">R</div><div><div class="brand-name">Reliure</div><div class="brand-sub">Bibliothèque personnelle</div><div class="brand-version">Version 1.4.10 · 24/12/2026</div></div></div>
   <div class="nav-label">Ma collection</div>
   <button class="nav-item active" data-page="library"><span class="nav-icon">▤</span> Tous les livres <span class="nav-count" id="side-total">0</span></button>
   <button class="nav-item" data-page="reading"><span class="nav-icon">◷</span> En cours de lecture <span class="nav-count" id="side-reading">0</span></button>
@@ -516,6 +516,7 @@ async function load(skipDefaultGroupSave=false){
     .then(r=>r.ok?r.json():null)
     .then(u=>{if(u?.email){document.querySelector('.avatar').textContent=(u.given_name||u.email).slice(0,2).toUpperCase();document.querySelector('.avatar').title=u.email;document.getElementById('connection-label').textContent='Connecté : '+u.email;}})
     .catch(()=>{});
+  const isbnSummary=document.getElementById('isbn-group-summary');if(isbnSummary)isbnSummary.dataset.sheetSnapshotReady='0';
   updateCounts();renderSidebarGroups();renderBooks();renderGroups();renderMaintenance();
   if(!metaCache['__groups']&&!skipDefaultGroupSave){groupsDirty=true;save();}
   toast('Bibliothèque synchronisée : '+books.length.toLocaleString('fr-FR')+' livres');
@@ -973,18 +974,30 @@ function renderIsbnGroupClassification(){
   const summary=document.getElementById('isbn-group-summary');
   const button=document.getElementById('isbn-group-classify');
   if(!summary||!button)return;
-  if(!books.length){
+  if(!accessToken||!metaSheetReady){
     summary.textContent='Connecte-toi à Google Sheets pour compter les livres à réorganiser.';
     button.disabled=true;
     return;
   }
-  const withIsbn=books.filter(bookHasValidIsbn).length;
-  const withoutIsbn=books.length-withIsbn;
-  const toLibrary=books.filter(book=>book.sourceSheet==='A TRIER'&&bookHasValidIsbn(book)).length;
-  const toTriage=books.filter(book=>book.sourceSheet==='Bibliothèque'&&!bookHasValidIsbn(book)).length;
-  summary.textContent=books.length.toLocaleString('fr-FR')+' livres · '+withIsbn.toLocaleString('fr-FR')+' avec ISBN valide · '+withoutIsbn.toLocaleString('fr-FR')+' sans ISBN valide · '+toLibrary.toLocaleString('fr-FR')+' à déplacer vers « Bibliothèque » · '+toTriage.toLocaleString('fr-FR')+' à déplacer vers « A TRIER ».';
-  button.disabled=!accessToken||!metaSheetReady||isbnGroupClassificationRunning||coverScanRunning||isbnMatchRunning;
-  button.textContent=isbnGroupClassificationRunning?'Réorganisation en cours…':'Réorganiser les onglets selon l’ISBN';
+  button.disabled=true;
+  button.textContent=isbnGroupClassificationRunning?'Réorganisation en cours…':'Actualisation des compteurs…';
+  if(summary.dataset.sheetSnapshotReady==='1'||summary.dataset.sheetSnapshotLoading==='1')return;
+  summary.dataset.sheetSnapshotLoading='1';
+  summary.textContent='Lecture directe des deux onglets Google Sheets…';
+  buildIsbnSheetMovePlan().then(plan=>{
+    const withIsbn=plan.allBooks.filter(bookHasValidIsbn).length;
+    const withoutIsbn=plan.allBooks.length-withIsbn;
+    summary.textContent=plan.allBooks.length.toLocaleString('fr-FR')+' livres · '+withIsbn.toLocaleString('fr-FR')+' avec ISBN valide · '+withoutIsbn.toLocaleString('fr-FR')+' sans ISBN valide · '+plan.moveToLibrary.toLocaleString('fr-FR')+' à déplacer vers « Bibliothèque » · '+plan.moveToTriage.toLocaleString('fr-FR')+' à déplacer vers « A TRIER ».';
+    summary.dataset.sheetSnapshotReady='1';
+    button.disabled=isbnGroupClassificationRunning||coverScanRunning||isbnMatchRunning;
+    button.textContent=isbnGroupClassificationRunning?'Réorganisation en cours…':'Réorganiser les onglets selon l’ISBN';
+  }).catch(err=>{
+    summary.textContent='Impossible de lire les compteurs directement dans Google Sheets : '+(err.message||'erreur inconnue');
+    button.disabled=true;
+    button.textContent='Réorganisation indisponible';
+  }).finally(()=>{
+    summary.dataset.sheetSnapshotLoading='0';
+  });
 }
 function sheetColumnLetter(columnCount){
   let n=Number(columnCount)||0,result='';
