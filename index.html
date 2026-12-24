@@ -324,13 +324,16 @@ function renderGenreScanCheckpointStatus(){
   if(!info)return;
   const checkpoint=getGenreScanCheckpoint(),signature=genreScanQueueSignature(books);
   if(checkpoint){
-    if(checkpoint.signature===signature&&Number(checkpoint.total)===books.length){
+    const valid=checkpoint.signature===signature&&Number(checkpoint.total)===books.length;
+    info.dataset.valid=valid?'1':'0';
+    if(valid){
       info.textContent='Point de reprise enregistré sur cet appareil : '+Number(checkpoint.processedCount||0).toLocaleString('fr-FR')+' / '+books.length.toLocaleString('fr-FR')+' livres. Le scan reprendra automatiquement à cet endroit après reconnexion.';
     }else{
-      info.textContent='Un ancien point de reprise existe, mais la liste ou l’ordre des livres a changé. Il ne sera pas appliqué automatiquement.';
+      info.textContent='Un ancien point de reprise existe, mais la liste ou l’ordre des livres a changé. Il est bloqué pour éviter de sauter des livres. Efface ce point avant de lancer un nouveau scan.';
     }
     return;
   }
+  info.dataset.valid='0';
   const input=document.getElementById('genre-scan-resume-count'),manual=txt(input?.value);
   info.textContent=manual
     ?'Reprise manuelle préparée : '+Number(manual).toLocaleString('fr-FR')+' livres déjà traités. Les 10 suivants seront retraités par sécurité.'
@@ -1089,7 +1092,7 @@ function renderGenreScanProgress(){
   if(bar)bar.style.width=(genreScanStats.total?Math.round(genreScanStats.processed/genreScanStats.total*100):0)+'%';
   if(counts)counts.innerHTML='<span>Traités : '+genreScanStats.processed+'/'+genreScanStats.total+'</span><span>Classés : '+genreScanStats.updated+'</span><span>Inchangés : '+genreScanStats.unchanged+'</span><span>Erreurs : '+genreScanStats.errors+'</span>';
   const start=document.getElementById('genre-scan-start'),pause=document.getElementById('genre-scan-pause'),stop=document.getElementById('genre-scan-stop');
-  if(start){start.disabled=genreScanRunning&&!genreScanPaused;if(genreScanRunning)start.textContent=genreScanPaused?'Reprendre':'Scan en cours…';else{const checkpoint=getGenreScanCheckpoint(),valid=checkpoint&&Number(checkpoint.total)===books.length;const manual=txt(document.getElementById('genre-scan-resume-count')?.value);start.textContent=valid?'Reprendre le scan':manual?'Reprendre après '+Number(manual).toLocaleString('fr-FR')+' livres':'Scanner tous les livres';}}
+  if(start){const checkpoint=getGenreScanCheckpoint(),valid=document.getElementById('genre-scan-checkpoint-status')?.dataset.valid==='1';start.disabled=genreScanRunning?!genreScanPaused:!!checkpoint&&!valid;if(genreScanRunning)start.textContent=genreScanPaused?'Reprendre':'Scan en cours…';else{const manual=txt(document.getElementById('genre-scan-resume-count')?.value);start.textContent=valid?'Reprendre le scan':checkpoint?'Point de reprise invalide':manual?'Reprendre après '+Number(manual).toLocaleString('fr-FR')+' livres':'Scanner tous les livres';}}
   if(pause){pause.disabled=!genreScanRunning;pause.textContent=genreScanPaused?'Reprendre':'Pause';}
   if(stop)stop.disabled=!genreScanRunning;
   const clear=document.getElementById('genre-scan-checkpoint-clear');if(clear)clear.disabled=genreScanRunning||!getGenreScanCheckpoint();
@@ -1116,15 +1119,15 @@ async function runGenreScan(){
   const manualValue=txt(resumeInput?.value),storedCheckpoint=getGenreScanCheckpoint();
   const validCheckpoint=storedCheckpoint&&storedCheckpoint.signature===signature&&Number(storedCheckpoint.total)===queue.length&&Number.isInteger(Number(storedCheckpoint.processedCount))&&Number(storedCheckpoint.processedCount)>=0&&Number(storedCheckpoint.processedCount)<=queue.length;
   let checkpoint,startIndex=0;
+  if(storedCheckpoint&&!validCheckpoint){
+    toast('Le point de reprise ne correspond plus à la liste ou à l’ordre actuel des livres. Efface ce point de reprise avant de lancer un nouveau scan.');
+    return;
+  }
   if(validCheckpoint){
     checkpoint=storedCheckpoint;
     startIndex=Number(checkpoint.processedCount);
     if(resumeInput)resumeInput.value='';
   }else{
-    if(storedCheckpoint&&!manualValue){
-      toast('Le point de reprise ne correspond plus à la liste actuelle. Vérifie le classeur avant de reprendre ou renseigne un point manuel.');
-      return;
-    }
     if(manualValue){
       const parsed=Number(manualValue);
       if(!Number.isInteger(parsed)||parsed<0||parsed>queue.length){toast('Le nombre de livres déjà traités doit être compris entre 0 et '+queue.length+'.');return;}
@@ -1229,17 +1232,16 @@ async function runGenreScan(){
     renderGenreScanProgress();
   };
   const processBook=async(book,index)=>{
-    const metrics={updated:0,unchanged:0,errors:0};
+    const metrics={updated:0,unchanged:0,errors:0},isOverlap=index<Number(checkpoint.overlapUntil||0);
     if(!txt(book.title)){
-      metrics.errors++;
+      if(!isOverlap)metrics.errors++;
     }else{
       const result=await lookup(book),discovered=mapGenreSubjects(result.subjects),existing=mapGenreSubjects(rawGenresForBook(book));
       const finalGenres=discovered.length?discovered:existing,nextSource=finalGenres.join(', '),nextPrimary=finalGenres[0]||'';
       const changed=JSON.stringify(book.genres||[])!==JSON.stringify(finalGenres)||String(book.genre||'')!==nextPrimary||String(book.genreSource||'')!==nextSource;
-      const isOverlap=index<Number(checkpoint.overlapUntil||0);
       if(changed){book.genres=finalGenres;book.genre=nextPrimary;book.genreSource=nextSource;dirtyBooks.add(book.id);pending.push(book);if(!isOverlap)metrics.updated++;}
       else if(!isOverlap)metrics.unchanged++;
-      if(result.errors.length)metrics.errors++;
+      if(result.errors.length&&!isOverlap)metrics.errors++;
     }
     markProcessed(index,metrics);
     if(status)status.textContent='Traités '+genreScanStats.processed+'/'+genreScanStats.total+' — '+book.title+(book.genres?.length?' · '+book.genres.join(', '):' · aucune catégorie reconnue');
