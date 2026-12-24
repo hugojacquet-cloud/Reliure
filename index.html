@@ -299,6 +299,7 @@ let coverScanRunning=false,coverScanPaused=false,coverScanStopRequested=false,co
 let selectedGenreKeys=new Set(),genreFilterMode='or',genreScanRunning=false,genreScanPaused=false,genreScanStopRequested=false,genreScanStats={total:0,processed:0,updated:0,unchanged:0,errors:0};
 const GENRE_SCAN_SOURCE_STORAGE='reliure_genre_scan_sources';
 const DEFAULT_GENRE_SCAN_SOURCES={googleBooks:true,openLibrary:true,bnf:true};
+const GENRE_SCAN_CHECKPOINT_STORAGE='reliure_genre_scan_checkpoint_v4';
 const GENRE_SCAN_CLOUD_CHECKPOINT_KEY='__genre_scan_checkpoint_v4';
 const GENRE_SCAN_LEGACY_KEYS=['reliure_genre_scan_checkpoint_v3','reliure_genre_scan_checkpoint_v2'];
 function genreScanRunId(){
