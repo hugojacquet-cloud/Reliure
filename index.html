@@ -988,11 +988,17 @@ async function searchGoogleBookGenreSubjects(book){
   if(!getGoogleBooksApiKey())throw new Error('clé API Google Books absente');
   const isbn=getValidBookIsbn(book),query=isbn?'isbn:'+isbn:'intitle:"'+String(book.title||'').replace(/"/g,' ')+'"'+(book.author?' inauthor:"'+String(book.author).replace(/"/g,' ')+'"':'');
   const url='https://www.googleapis.com/books/v1/volumes?q='+encodeURIComponent(query)+'&maxResults=8&printType=books';
-  const data=await fetchGoogleBooksJson(url,9000);
-  const matches=(data.items||[]).map(item=>{
+  let data=await fetchGoogleBooksJson(url,9000);
+  let matches=(data.items||[]).map(item=>{
     const volume=item.volumeInfo||{};
     return {score:isbn?1:scoreGenreRecord(book,volume.title,volume.authors||[]),subjects:volume.categories||[],language:volume.language||''};
   }).filter(item=>item.score>=0.58).sort((a,b)=>b.score-a.score);
+  if(isbn&&(!matches.length||!matches[0].subjects.length)){
+    const fallbackQuery='intitle:"'+String(book.title||'').replace(/"/g,' ')+'"'+(book.author?' inauthor:"'+String(book.author).replace(/"/g,' ')+'"':'');
+    const fallbackUrl='https://www.googleapis.com/books/v1/volumes?q='+encodeURIComponent(fallbackQuery)+'&maxResults=8&printType=books';
+    data=await fetchGoogleBooksJson(fallbackUrl,9000);
+    matches=(data.items||[]).map(item=>{const volume=item.volumeInfo||{};return {score:scoreGenreRecord(book,volume.title,volume.authors||[]),subjects:volume.categories||[],language:volume.language||''};}).filter(item=>item.score>=0.58).sort((a,b)=>b.score-a.score);
+  }
   if(!matches.length)return [];
   const best=matches[0],subjects=best.subjects.slice();
   if(String(best.language).toLowerCase().startsWith('fr'))subjects.push('French language');
@@ -1003,11 +1009,16 @@ async function searchOpenLibraryGenreSubjects(book){
   if(isbn)url.searchParams.set('isbn',isbn);
   else{url.searchParams.set('title',String(book.title||''));if(book.author)url.searchParams.set('author',String(book.author));}
   url.searchParams.set('fields','key,title,author_name,isbn,subject,language');url.searchParams.set('limit','8');
-  const data=await fetchOpenLibraryJson(url.toString(),12000);
-  const matches=(data.docs||[]).map(doc=>{
+  let data=await fetchOpenLibraryJson(url.toString(),12000);
+  let matches=(data.docs||[]).map(doc=>{
     const exact=isbn&&Array.isArray(doc.isbn)&&doc.isbn.some(value=>cleanIsbn(value)===cleanIsbn(isbn));
     return {score:exact?1:scoreGenreRecord(book,doc.title,doc.author_name||[]),subjects:doc.subject||[],language:doc.language||[]};
   }).filter(item=>item.score>=0.58).sort((a,b)=>b.score-a.score);
+  if(isbn&&(!matches.length||!matches[0].subjects.length)){
+    url.searchParams.delete('isbn');url.searchParams.set('title',String(book.title||''));if(book.author)url.searchParams.set('author',String(book.author));
+    data=await fetchOpenLibraryJson(url.toString(),12000);
+    matches=(data.docs||[]).map(doc=>({score:scoreGenreRecord(book,doc.title,doc.author_name||[]),subjects:doc.subject||[],language:doc.language||[]})).filter(item=>item.score>=0.58).sort((a,b)=>b.score-a.score);
+  }
   if(!matches.length)return [];
   const best=matches[0],subjects=best.subjects.slice();
   if((best.language||[]).some(language=>/^(fre|fr)$/i.test(String(language))))subjects.push('French language');
@@ -1086,7 +1097,7 @@ async function runGenreScan(){
         const changed=JSON.stringify(book.genres||[])!==JSON.stringify(finalGenres)||String(book.genre||'')!==nextPrimary||String(book.genreSource||'')!==nextSource;
         if(changed){book.genres=finalGenres;book.genre=nextPrimary;book.genreSource=nextSource;dirtyBooks.add(book.id);pending.push(book);genreScanStats.updated++;}
         else genreScanStats.unchanged++;
-        if(result.errors.length&&!discovered.length)genreScanStats.errors++;
+        if(result.errors.length)genreScanStats.errors++;
       }
       genreScanStats.processed++;renderGenreScanProgress();
       if(pending.length>=30)await savePending();
