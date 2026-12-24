@@ -1859,7 +1859,7 @@ async function fetchGoogleBooksJson(url,timeoutMs=7000){
         throw new Error('Quota Google Books atteint pour les '+keys.length+' clé(s) configurée(s). Ajoute une clé rattachée à un autre projet Google Cloud, ou attends le renouvellement du quota.');
       }
       const message=String(err?.message||err);
-      const retryable=/HTTP 5\\d\\d|délai dépassé/i.test(message);
+      const retryable=/HTTP 5[0-9][0-9]|délai dépassé/i.test(message);
       if(retryable&&retriesForCurrentKey<2){
         retriesForCurrentKey++;
         await sleep(retriesForCurrentKey===1?1800:4500);
