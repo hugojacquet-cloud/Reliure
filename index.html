@@ -81,7 +81,7 @@
 <body>
 <div class="app">
 <aside class="sidebar" id="sidebar">
-  <div class="brand"><div class="brand-mark">R</div><div><div class="brand-name">Reliure</div><div class="brand-sub">Bibliothèque personnelle</div><div class="brand-version">Version 1.4.15 · 24/12/2026</div></div></div>
+  <div class="brand"><div class="brand-mark">R</div><div><div class="brand-name">Reliure</div><div class="brand-sub">Bibliothèque personnelle</div><div class="brand-version">Version 1.4.16 · 24/12/2026</div></div></div>
   <div class="nav-label">Ma collection</div>
   <button class="nav-item active" data-page="library"><span class="nav-icon">▤</span> Tous les livres <span class="nav-count" id="side-total">0</span></button>
   <button class="nav-item" data-page="reading"><span class="nav-icon">◷</span> En cours de lecture <span class="nav-count" id="side-reading">0</span></button>
@@ -190,6 +190,13 @@
     <div class="maintenance-status" id="isbn-group-status">Avant toute modification, Reliure vérifie les en-têtes des deux onglets et les identifiants. Les lignes complètes sont déplacées ; aucune en-tête n’est renommée.</div>
   </div>
 
+  <div class="panel">
+    <h3>5. Contrôle détaillé du classeur (lecture seule)</h3>
+    <p class="subtitle">Compte les lignes réellement occupées, les livres reconnus, les lignes sans titre/auteur, les identifiants absents et les doublons. Cette vérification ne modifie aucune cellule.</p>
+    <div class="maintenance-actions"><button class="secondary-btn" id="sheet-audit-run" type="button">Contrôler les lignes des deux onglets</button></div>
+    <div class="maintenance-status" id="sheet-audit-status">Aucun contrôle lancé.</div>
+    <div class="maintenance-preview" id="sheet-audit-results"></div>
+  </div>
   <div class="panel maintenance-save-panel"><div><strong>Enregistrements en attente</strong><div class="subtitle" id="maintenance-save-status">Aucune modification en attente.</div></div><button class="secondary-btn" id="maintenance-retry-save" hidden>Réessayer l’enregistrement</button></div>
 </section>
   <section class="page" id="page-empty"></section>
@@ -965,6 +972,108 @@ async function retryMaintenanceSave(){
   }catch(err){
     if(status)status.textContent='Échec : '+err.message;
     renderMaintenance();
+  }
+}
+async function runSheetIntegrityAudit(){
+  const button=document.getElementById('sheet-audit-run');
+  const status=document.getElementById('sheet-audit-status');
+  const output=document.getElementById('sheet-audit-results');
+  if(!button||!status||!output)return;
+  if(!accessToken||!metaSheetReady){status.textContent='Connecte-toi à Google Sheets avant de lancer le contrôle.';return;}
+  button.disabled=true;button.textContent='Contrôle en cours…';status.textContent='Lecture des paramètres et des lignes des deux onglets…';output.innerHTML='';
+  try{
+    const timeout=(promise,ms,label)=>Promise.race([promise,new Promise((_,reject)=>setTimeout(()=>reject(new Error(label+' : délai dépassé après '+Math.round(ms/1000)+' secondes.')),ms))]);
+    const info=await timeout(googleApi('spreadsheets/'+CONFIG.SPREADSHEET_ID+'?fields=sheets.properties(sheetId,title,gridProperties(rowCount,columnCount))',{},15000),16000,'Lecture des paramètres du classeur');
+    const props={};
+    (info.sheets||[]).forEach(item=>{const p=item.properties||{};if(p.title==='Bibliothèque'||p.title==='A TRIER')props[p.title]=p;});
+    for(const name of ['Bibliothèque','A TRIER'])if(!props[name])throw new Error('Onglet « '+name+' » introuvable.');
+    const mainCols=Number(props['Bibliothèque'].gridProperties?.columnCount)||0;
+    const triCols=Number(props['A TRIER'].gridProperties?.columnCount)||0;
+    if(mainCols<17||triCols<17)throw new Error('Au moins un onglet ne contient pas les colonnes attendues.');
+    const readSheet=async(name,cols)=>{
+      const end=sheetColumnLetter(cols),range="'"+name+"'!A1:"+end;
+      const pair=await timeout(Promise.all([
+        googleApi(valuesPath(range),{},20000),
+        googleApi(valuesPath(range)+'?valueRenderOption=FORMULA',{},20000)
+      ]),22000,'Lecture de l’onglet « '+name+' »');
+      return {values:pair[0].values||[],formulas:pair[1].values||[],gridRows:Number(props[name].gridProperties?.rowCount)||0,gridCols:cols};
+    };
+    const [main,tri]=await Promise.all([readSheet('Bibliothèque',mainCols),readSheet('A TRIER',triCols)]);
+    const inspect=(sheet,name)=>{
+      const span=Math.max(sheet.values.length,sheet.formulas.length);
+      const recognized=mapSourceRows(sheet.values.slice(1),name);
+      const recognizedByRow=new Map(recognized.map(book=>[book.rowNumber,book]));
+      const ids=new Map(),missingIds=[],dataWithoutBook=[],visibleRows=[],formulaOnlyRows=[],blankRows=[];
+      let lastVisible=0,lastFormula=0,validIsbn=0,invalidIsbn=0;
+      for(let index=1;index<span;index++){
+        const rowNumber=index+1,raw=sheet.values[index]||[],formula=sheet.formulas[index]||[];
+        const visible=raw.some(value=>txt(value)!==''),hasFormula=formula.some(value=>txt(value)!=='');
+        if(visible){visibleRows.push(rowNumber);lastVisible=rowNumber;}
+        if(hasFormula)lastFormula=rowNumber;
+        if(!visible&&!hasFormula){blankRows.push(rowNumber);continue;}
+        if(!visible&&hasFormula)formulaOnlyRows.push(rowNumber);
+        const book=recognizedByRow.get(rowNumber);
+        const id=txt(raw[16]);
+        if(book){
+          if(bookHasValidIsbn(book))validIsbn++;else invalidIsbn++;
+          if(!id)missingIds.push(rowNumber);
+        }else if(visible||hasFormula){
+          dataWithoutBook.push(rowNumber);
+        }
+        if(id){
+          if(!ids.has(id))ids.set(id,[]);
+          ids.get(id).push(rowNumber);
+        }
+      }
+      return {name,gridRows:sheet.gridRows,gridCols:sheet.gridCols,span:Math.max(0,span-1),visibleRows,formulaOnlyRows,blankRows,lastVisible,lastFormula,recognized:recognized.length,validIsbn,invalidIsbn,missingIds,dataWithoutBook,idsCount:[...ids.keys()].length};
+    };
+    const reports=[inspect(main,'Bibliothèque'),inspect(tri,'A TRIER')];
+    const totalBooks=reports.reduce((n,x)=>n+x.recognized,0);
+    const totalVisible=reports.reduce((n,x)=>n+x.visibleRows.length,0);
+    const totalFormulaOnly=reports.reduce((n,x)=>n+x.formulaOnlyRows.length,0);
+    const totalBlanks=reports.reduce((n,x)=>n+x.blankRows.length,0);
+    const totalMissing=reports.reduce((n,x)=>n+x.missingIds.length,0);
+    const totalDataWithoutBook=reports.reduce((n,x)=>n+x.dataWithoutBook.length,0);
+    const allIds=new Map();
+    for(const report of reports){
+      const sheet=report.name==='Bibliothèque'?main:tri;
+      for(let index=1;index<Math.max(sheet.values.length,sheet.formulas.length);index++){
+        const id=txt((sheet.values[index]||[])[16]);if(!id)continue;
+        if(!allIds.has(id))allIds.set(id,[]);
+        allIds.get(id).push(report.name+'!'+(index+1));
+      }
+    }
+    const globalDuplicates=[...allIds.entries()].filter(([,locations])=>locations.length>1).map(([id,locations])=>({id,locations}));
+    const count=value=>Number(value||0).toLocaleString('fr-FR');
+    const lineList=rows=>rows.length?rows.slice(0,50).join(', ')+(rows.length>50?'… (+'+count(rows.length-50)+')':''):'aucune';
+    const html=[`<table><thead><tr><th>Mesure</th><th>Bibliothèque</th><th>A TRIER</th><th>Total</th></tr></thead><tbody>
+      <tr><td>Capacité de l’onglet (lignes disponibles)</td><td>${count(reports[0].gridRows)}</td><td>${count(reports[1].gridRows)}</td><td>—</td></tr>
+      <tr><td>Dernière ligne visible occupée</td><td>${count(reports[0].lastVisible)}</td><td>${count(reports[1].lastVisible)}</td><td>—</td></tr>
+      <tr><td>Dernière ligne contenant une formule</td><td>${count(reports[0].lastFormula)}</td><td>${count(reports[1].lastFormula)}</td><td>—</td></tr>
+      <tr><td>Lignes avec au moins une valeur (hors en-tête)</td><td>${count(reports[0].visibleRows.length)}</td><td>${count(reports[1].visibleRows.length)}</td><td>${count(totalVisible)}</td></tr>
+      <tr><td>Livres reconnus par Reliure (titre ou auteur)</td><td>${count(reports[0].recognized)}</td><td>${count(reports[1].recognized)}</td><td><strong>${count(totalBooks)}</strong></td></tr>
+      <tr><td>Avec ISBN valide</td><td>${count(reports[0].validIsbn)}</td><td>${count(reports[1].validIsbn)}</td><td>${count(reports[0].validIsbn+reports[1].validIsbn)}</td></tr>
+      <tr><td>Sans ISBN valide</td><td>${count(reports[0].invalidIsbn)}</td><td>${count(reports[1].invalidIsbn)}</td><td>${count(reports[0].invalidIsbn+reports[1].invalidIsbn)}</td></tr>
+      <tr><td>Livres reconnus sans identifiant en colonne Q</td><td>${count(reports[0].missingIds.length)}</td><td>${count(reports[1].missingIds.length)}</td><td>${count(totalMissing)}</td></tr>
+      <tr><td>Lignes occupées mais sans titre ni auteur reconnus</td><td>${count(reports[0].dataWithoutBook.length)}</td><td>${count(reports[1].dataWithoutBook.length)}</td><td>${count(totalDataWithoutBook)}</td></tr>
+      <tr><td>Lignes avec formule mais sans valeur affichée</td><td>${count(reports[0].formulaOnlyRows.length)}</td><td>${count(reports[1].formulaOnlyRows.length)}</td><td>${count(totalFormulaOnly)}</td></tr>
+      <tr><td>Lignes vides à l’intérieur de la plage renvoyée</td><td>${count(reports[0].blankRows.length)}</td><td>${count(reports[1].blankRows.length)}</td><td>${count(totalBlanks)}</td></tr>
+      <tr><td>Identifiants distincts non vides</td><td>${count(reports[0].idsCount)}</td><td>${count(reports[1].idsCount)}</td><td>${count(allIds.size)}</td></tr>
+    </tbody></table>
+    <div style="padding:10px;font-size:11px;line-height:1.55">
+      <strong>Numéros de lignes à examiner</strong>
+      <p>Sans identifiant — Bibliothèque : ${lineList(reports[0].missingIds)} ; A TRIER : ${lineList(reports[1].missingIds)}.</p>
+      <p>Avec contenu mais sans titre/auteur reconnu — Bibliothèque : ${lineList(reports[0].dataWithoutBook)} ; A TRIER : ${lineList(reports[1].dataWithoutBook)}.</p>
+      <p>Vides dans la plage renvoyée — Bibliothèque : ${lineList(reports[0].blankRows)} ; A TRIER : ${lineList(reports[1].blankRows)}.</p>
+      <strong>Identifiants en doublon (${count(globalDuplicates.length)})</strong>
+      ${globalDuplicates.length?'<ul>'+globalDuplicates.slice(0,50).map(item=>'<li>'+esc(item.id)+' — '+esc(item.locations.join(', '))+'</li>').join('')+'</ul>':'<p>Aucun doublon d’identifiant détecté.</p>'}
+    </div>`].join('');
+    output.innerHTML=html;
+    status.textContent='Contrôle terminé. Lecture seule : aucune cellule n’a été modifiée. Le compteur « Livres reconnus » suit exactement la règle de Reliure (titre ou auteur présent).';
+    button.textContent='Relancer le contrôle';button.disabled=false;
+  }catch(err){
+    status.textContent='Contrôle interrompu : '+(err.message||'erreur inconnue')+'. Aucune donnée n’a été modifiée.';
+    button.textContent='Réessayer le contrôle';button.disabled=false;
   }
 }
 function normalizeGroupName(value){
@@ -2127,6 +2236,7 @@ document.getElementById('cover-scan-pause').onclick=()=>{if(coverScanRunning){co
 document.getElementById('cover-scan-stop').onclick=()=>{if(coverScanRunning){coverScanStopRequested=true;coverScanPaused=false;document.getElementById('cover-scan-status').textContent='Arrêt demandé. Enregistrement du livre en cours…';}};
 document.getElementById('cover-scan-retry').onchange=renderMaintenance;
 document.getElementById('isbn-match-start').onclick=runIsbnMatchScan;
+document.getElementById('sheet-audit-run').onclick=runSheetIntegrityAudit;
 document.getElementById('isbn-group-classify').onclick=()=>{
   const summary=document.getElementById('isbn-group-summary');
   if(summary?.dataset.sheetSnapshotReady==='1')classifyBooksByIsbn();
@@ -2143,7 +2253,7 @@ document.getElementById('stop-scanner').onclick=stopBarcodeScanner;
 document.getElementById('scanner-manual').onclick=()=>{stopBarcodeScanner();closeModal('scanner-modal');document.getElementById('book-isbn').focus()};
 document.querySelectorAll('[data-close="scanner-modal"]').forEach(b=>b.addEventListener('click',stopBarcodeScanner));
 document.getElementById('scanner-modal').addEventListener('click',e=>{if(e.target.id==='scanner-modal')stopBarcodeScanner()});
-setupInstallPrompt();if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('./service-worker.js?v=31',{updateViaCache:'none'}).then(reg=>reg.update()).catch(err=>console.warn('Actualisation du cache Reliure impossible :',err)));
+setupInstallPrompt();if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('./service-worker.js?v=32',{updateViaCache:'none'}).then(reg=>reg.update()).catch(err=>console.warn('Actualisation du cache Reliure impossible :',err)));
 setConnectionLabel('Non connecté',false);updateCounts();renderSidebarGroups();renderBooks();renderGroups();renderMaintenance();restoreGoogleSession();
 </script>
 </body>
