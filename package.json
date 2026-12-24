@@ -1,0 +1,9 @@
+{
+  "name": "reliure-github-genre-scan",
+  "private": true,
+  "type": "module",
+  "description": "Node.js runner for manual Reliure genre classification",
+  "dependencies": {
+    "google-auth-library": "11.4.1"
+  }
+}
