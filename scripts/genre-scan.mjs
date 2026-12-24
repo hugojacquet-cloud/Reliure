@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-import { execFileSync } from "node:child_process";
 import { appendFile } from "node:fs/promises";
+import { GoogleAuth } from "google-auth-library";
 import assert from "node:assert/strict";
 
 const SPREADSHEET_ID = process.env.SPREADSHEET_ID || "1UP7IRpCP5YMMM1rmhXBl25dFwCPftAE3LOm6fXnWH0Q";
@@ -26,8 +26,8 @@ const TAXONOMY = [
   "Français", "Anglais", "Espagnol", "Allemand", "Italien", "Japonais"
 ];
 
-let accessToken = "";
-let accessTokenExpiresAt = 0;
+const googleAuth = new GoogleAuth({ scopes: ["https://www.googleapis.com/auth/spreadsheets"] });
+let googleClientPromise = null;
 let nextOpenLibraryAt = 0;
 let nextBnfAt = 0;
 
@@ -222,58 +222,49 @@ function bestGenreRecord(matches) {
   };
 }
 
-function getAccessToken(force = false) {
-  if (!force && accessToken && Date.now() < accessTokenExpiresAt) return accessToken;
-  try {
-    accessToken = execFileSync("gcloud", ["auth", "application-default", "print-access-token", "--scopes=https://www.googleapis.com/auth/spreadsheets", "--quiet"], {
-      encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], timeout: 30000
-    }).trim();
-  } catch {
-    throw new Error("Impossible d’obtenir un jeton Google via gcloud ADC. Vérifier Workload Identity Federation.");
-  }
-  if (!accessToken) throw new Error("Google n’a renvoyé aucun jeton d’accès.");
-  accessTokenExpiresAt = Date.now() + 45 * 60 * 1000;
-  return accessToken;
-}
-
 async function googleRequest(method, path, body) {
   let lastError;
   for (let attempt = 0; attempt < 5; attempt++) {
-    const token = getAccessToken(attempt > 0 && lastError && lastError.status === 401);
-    let response;
     try {
-      response = await fetch(GOOGLE_API + path, {
+      if (!googleClientPromise) googleClientPromise = googleAuth.getClient();
+      const client = await googleClientPromise;
+      const response = await client.request({
+        url: GOOGLE_API + path,
         method,
+        data: body,
         headers: {
-          Authorization: "Bearer " + token,
           "Content-Type": "application/json",
           Accept: "application/json",
           "User-Agent": USER_AGENT
         },
-        body: body === undefined ? undefined : JSON.stringify(body),
-        signal: AbortSignal.timeout(30000)
+        timeout: 30000
       });
+      return response.data || {};
     } catch (error) {
-      lastError = new Error("Réseau Google Sheets : " + (error.name || "erreur réseau"));
-      if (attempt < 4) { await sleep(Math.min(30000, 1000 * (2 ** attempt))); continue; }
+      const status = Number(error?.response?.status || error?.code || 0);
+      lastError = Object.assign(
+        new Error("Google Sheets : " + (status ? "HTTP " + status + " — " : "") + sanitizeError(error)),
+        { status }
+      );
+      if (status === 401) {
+        googleClientPromise = null;
+        if (attempt < 4) continue;
+      }
+      if ([408, 429, 500, 502, 503, 504].includes(status) && attempt < 4) {
+        const retryAfter = Number(error?.response?.headers?.["retry-after"]) * 1000;
+        await sleep(retryAfter > 0 ? Math.min(retryAfter, 60000) : Math.min(30000, 1000 * (2 ** attempt)));
+        continue;
+      }
+      if (!status && attempt < 4) {
+        await sleep(Math.min(30000, 1000 * (2 ** attempt)));
+        continue;
+      }
       throw lastError;
     }
-    const raw = await response.text();
-    let data = {};
-    try { data = raw ? JSON.parse(raw) : {}; } catch { data = {}; }
-    if (response.ok) return data;
-    const message = text(data?.error?.message);
-    lastError = Object.assign(new Error("Google Sheets HTTP " + response.status + (message ? " : " + message : "")), { status: response.status });
-    if (response.status === 401 && attempt === 0) { accessTokenExpiresAt = 0; continue; }
-    if ([429, 500, 502, 503, 504].includes(response.status) && attempt < 4) {
-      const retryAfter = Number(response.headers.get("retry-after")) * 1000;
-      await sleep(retryAfter > 0 ? Math.min(retryAfter, 60000) : Math.min(30000, 1000 * (2 ** attempt)));
-      continue;
-    }
-    throw lastError;
   }
   throw lastError || new Error("Échec Google Sheets.");
 }
+
 
 function encodedRange(sheet, cells) {
   return encodeURIComponent("'" + sheet.replace(/'/g, "''") + "'!" + cells);
@@ -483,7 +474,7 @@ async function lookupBook(book) {
   return {
     subjects: subjectChoice ? subjectChoice.subjects || [] : [],
     languages,
-    successfulSources: outcomes.filter(item => item.success).length,
+    successfulSources: matched.length,
     errors: outcomes.filter(item => item.error).map(item => item.error)
   };
 }
