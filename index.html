@@ -163,11 +163,11 @@
       <div class="google-books-key-config">
         <label for="google-books-api-key">Clés API Google Books (une par ligne)</label>
         <div class="google-books-key-row">
-          <textarea id="google-books-api-key" rows="4" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="AIza… (clé principale)&#10;AIza… (clé de relais)&#10;AIza… (autre projet)"></textarea>
-          <div class="google-books-key-actions"><button class="secondary-btn" id="google-books-key-save" type="button">Enregistrer les clés</button><button class="secondary-btn" id="google-books-key-clear" type="button">Effacer</button></div>
+          <textarea id="google-books-api-key" rows="4" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Colle une nouvelle clé par ligne…"></textarea>
+          <div class="google-books-key-actions"><button class="secondary-btn" id="google-books-key-save" type="button">Ajouter les clés</button><button class="secondary-btn" id="google-books-key-clear" type="button">Effacer</button></div>
         </div>
         <div class="maintenance-status" id="google-books-key-status">Aucune clé configurée. Google Books sera ignoré jusqu’à sa configuration.</div>
-        <p class="maintenance-note">La clé est conservée uniquement dans ce navigateur, jamais dans Google Sheets ni dans GitHub. Dans Google Cloud, limite chaque clé à l’API Books et au site https://hugojacquet-cloud.github.io/*. Pour obtenir un vrai relais de quota, crée les clés dans des projets Google Cloud distincts : plusieurs clés d’un même projet partagent son quota.</p>
+        <p class="maintenance-note">Les clés sont conservées uniquement dans ce navigateur, jamais dans Google Sheets ni dans GitHub. Colle uniquement les nouvelles clés : celles déjà enregistrées sont conservées. Pour repartir de zéro, clique sur « Effacer » avant d’en ajouter. Dans Google Cloud, limite chaque clé à l’API Books et au site https://hugojacquet-cloud.github.io/*. Pour obtenir un vrai relais de quota, crée les clés dans des projets Google Cloud distincts : plusieurs clés d’un même projet partagent son quota.</p>
       </div>
       <div class="maintenance-summary" id="cover-scan-summary">Connecte-toi à Google Sheets pour compter les livres à analyser.</div>
       <label class="maintenance-check"><input type="checkbox" id="cover-scan-retry"> Rechercher à nouveau les livres déjà analysés sans couverture</label>
@@ -1713,16 +1713,16 @@ function renderGoogleBooksKeyStatus(){
 function saveGoogleBooksApiKey(){
   const input=document.getElementById('google-books-api-key'),raw=String(input?.value||'').trim();
   if(!raw){toast('Colle au moins une clé API Google Books.');return;}
-  const keys=[...new Set(raw.split(/[\s,;]+/).map(value=>value.trim()).filter(Boolean))];
-  const invalid=keys.filter(key=>key.length<20||key.length>200||!/^[A-Za-z0-9_-]+$/.test(key));
+  const added=[...new Set(raw.split(/[\s,;]+/).map(value=>value.trim()).filter(Boolean))];
+  const invalid=added.filter(key=>key.length<20||key.length>200||!/^[A-Za-z0-9_-]+$/.test(key));
   if(invalid.length){toast(invalid.length+' clé(s) au format invalide. Vérifie les lignes saisies.');return;}
+  const existing=getGoogleBooksApiKeys(),keys=[...new Set([...existing,...added])],newCount=keys.length-existing.length;
   try{
     localStorage.setItem(GOOGLE_BOOKS_API_KEYS_STORAGE,JSON.stringify(keys));
     localStorage.setItem(GOOGLE_BOOKS_API_KEY_STORAGE,keys[0]);
   }catch{toast('Impossible d’enregistrer les clés dans ce navigateur.');return;}
-  googleBooksQuotaExhaustedKeys=new Set();googleBooksApiKeyIndex=0;
   if(input)input.value='';
-  renderGoogleBooksKeyStatus();updateIsbnSourceStatus();toast(keys.length+' clé(s) Google Books enregistrée(s) sur cet appareil.');
+  renderGoogleBooksKeyStatus();updateIsbnSourceStatus();toast(newCount+' nouvelle(s) clé(s) ajoutée(s) · '+keys.length+' au total.');
 }
 function clearGoogleBooksApiKey(){
   try{
