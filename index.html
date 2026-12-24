@@ -1034,13 +1034,19 @@ async function buildIsbnSheetMovePlan(){
   const mainBooks=mapSourceRows(mainRows.slice(1),'Bibliothèque');
   const triBooks=mapSourceRows(triRows.slice(1),'A TRIER');
   const allBooks=[...mainBooks,...triBooks],ids=new Map();
+  for(const [sheetName,rows] of [['Bibliothèque',mainRows],['A TRIER',triRows]]){
+    for(let i=1;i<rows.length;i++){
+      const id=txt(rows[i]?.[16]);
+      if(!id)continue;
+      if(ids.has(id))throw new Error('Identifiant Reliure en doublon : '+id+' (dans « '+ids.get(id)+' » et « '+sheetName+' »). Aucun déplacement n’a été effectué.');
+      ids.set(id,sheetName+' ligne '+(i+1));
+    }
+  }
   allBooks.forEach(book=>{
     const sourceRows=book.sourceSheet==='Bibliothèque'?mainRows:triRows;
     const sourceRow=sourceRows[book.rowNumber-1]||[];
     const id=txt(sourceRow[16]);
     if(!id)throw new Error('Identifiant Reliure manquant ligne '+book.rowNumber+' de « '+book.sourceSheet+' ». Aucun déplacement n’a été effectué.');
-    if(ids.has(id))throw new Error('Identifiant Reliure en doublon : '+id+'. Aucun déplacement n’a été effectué.');
-    ids.set(id,book);
   });
   const moves=allBooks.filter(book=>{
     const target=bookHasValidIsbn(book)?'Bibliothèque':'A TRIER';
