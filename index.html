@@ -94,7 +94,7 @@
 <body>
 <div class="app">
 <aside class="sidebar" id="sidebar">
-  <div class="brand"><div class="brand-mark">R</div><div><div class="brand-name">Reliure</div><div class="brand-sub">Bibliothèque personnelle</div><div class="brand-version">Version 1.4.24 · 24/12/2026</div></div></div>
+  <div class="brand"><div class="brand-mark">R</div><div><div class="brand-name">Reliure</div><div class="brand-sub">Bibliothèque personnelle</div><div class="brand-version">Version 1.4.25 · 24/12/2026</div></div></div>
   <div class="nav-label">Ma collection</div>
   <button class="nav-item active" data-page="library"><span class="nav-icon">▤</span> Tous les livres <span class="nav-count" id="side-total">0</span></button>
   <button class="nav-item" data-page="reading"><span class="nav-icon">◷</span> En cours de lecture <span class="nav-count" id="side-reading">0</span></button>
@@ -987,11 +987,12 @@ function scoreGenreRecord(book,title,authors){
   const authorText=Array.isArray(authors)?authors.join(' '):String(authors||'');
   return titleScore*0.68+matchSimilarity(book.author,authorText)*0.32;
 }
-async function searchGoogleBookGenreSubjects(book){
+async function searchGoogleBookGenreSubjects(book,scheduleRequest=null){
   if(!getGoogleBooksApiKey())throw new Error('clé API Google Books absente');
   const isbn=getValidBookIsbn(book),query=isbn?'isbn:'+isbn:'intitle:"'+String(book.title||'').replace(/"/g,' ')+'"'+(book.author?' inauthor:"'+String(book.author).replace(/"/g,' ')+'"':'');
   const url='https://www.googleapis.com/books/v1/volumes?q='+encodeURIComponent(query)+'&maxResults=8&printType=books';
-  let data=await fetchGoogleBooksJson(url,9000);
+  const beforeAttempt=scheduleRequest?()=>scheduleRequest('googleBooks',()=>Promise.resolve()):null;
+  let data=await fetchGoogleBooksJson(url,9000,beforeAttempt);
   let matches=(data.items||[]).map(item=>{
     const volume=item.volumeInfo||{};
     return {score:isbn?1:scoreGenreRecord(book,volume.title,volume.authors||[]),subjects:volume.categories||[],language:volume.language||''};
@@ -999,7 +1000,7 @@ async function searchGoogleBookGenreSubjects(book){
   if(isbn&&(!matches.length||!matches[0].subjects.length)){
     const fallbackQuery='intitle:"'+String(book.title||'').replace(/"/g,' ')+'"'+(book.author?' inauthor:"'+String(book.author).replace(/"/g,' ')+'"':'');
     const fallbackUrl='https://www.googleapis.com/books/v1/volumes?q='+encodeURIComponent(fallbackQuery)+'&maxResults=8&printType=books';
-    data=await fetchGoogleBooksJson(fallbackUrl,9000);
+    data=await fetchGoogleBooksJson(fallbackUrl,9000,beforeAttempt);
     matches=(data.items||[]).map(item=>{const volume=item.volumeInfo||{};return {score:scoreGenreRecord(book,volume.title,volume.authors||[]),subjects:volume.categories||[],language:volume.language||''};}).filter(item=>item.score>=0.58).sort((a,b)=>b.score-a.score);
   }
   if(!matches.length)return [];
@@ -1007,19 +1008,20 @@ async function searchGoogleBookGenreSubjects(book){
   if(String(best.language).toLowerCase().startsWith('fr'))subjects.push('French language');
   return subjects;
 }
-async function searchOpenLibraryGenreSubjects(book){
+async function searchOpenLibraryGenreSubjects(book,scheduleRequest=null){
   const url=new URL('https://openlibrary.org/search.json'),isbn=getValidBookIsbn(book);
   if(isbn)url.searchParams.set('isbn',isbn);
   else{url.searchParams.set('title',String(book.title||''));if(book.author)url.searchParams.set('author',String(book.author));}
   url.searchParams.set('fields','key,title,author_name,isbn,subject,language');url.searchParams.set('limit','8');
-  let data=await fetchOpenLibraryJson(url.toString(),12000);
+  const beforeAttempt=scheduleRequest?()=>scheduleRequest('openLibrary',()=>Promise.resolve()):null;
+  let data=await fetchOpenLibraryJson(url.toString(),12000,beforeAttempt);
   let matches=(data.docs||[]).map(doc=>{
     const exact=isbn&&Array.isArray(doc.isbn)&&doc.isbn.some(value=>cleanIsbn(value)===cleanIsbn(isbn));
     return {score:exact?1:scoreGenreRecord(book,doc.title,doc.author_name||[]),subjects:doc.subject||[],language:doc.language||[]};
   }).filter(item=>item.score>=0.58).sort((a,b)=>b.score-a.score);
   if(isbn&&(!matches.length||!matches[0].subjects.length)){
     url.searchParams.delete('isbn');url.searchParams.set('title',String(book.title||''));if(book.author)url.searchParams.set('author',String(book.author));
-    data=await fetchOpenLibraryJson(url.toString(),12000);
+    data=await fetchOpenLibraryJson(url.toString(),12000,beforeAttempt);
     matches=(data.docs||[]).map(doc=>({score:scoreGenreRecord(book,doc.title,doc.author_name||[]),subjects:doc.subject||[],language:doc.language||[]})).filter(item=>item.score>=0.58).sort((a,b)=>b.score-a.score);
   }
   if(!matches.length)return [];
@@ -1027,12 +1029,13 @@ async function searchOpenLibraryGenreSubjects(book){
   if((best.language||[]).some(language=>/^(fre|fr)$/i.test(String(language))))subjects.push('French language');
   return subjects;
 }
-async function searchBnfGenreSubjects(book){
+async function searchBnfGenreSubjects(book,scheduleRequest=null){
   const safe=value=>String(value||'').replace(/"/g,' ').replace(/\s+/g,' ').trim();
   let query='(bib.title adj "'+safe(book.title)+'")';
   if(book.author)query+=' and (bib.author all "'+safe(book.author)+'")';
   const params=new URLSearchParams({version:'1.2',operation:'searchRetrieve',query,recordSchema:'dublincore',maximumRecords:'8',startRecord:'1'});
-  const raw=await fetchTextWithTimeout('https://catalogue.bnf.fr/api/SRU?'+params.toString(),12000);
+  const request=()=>fetchTextWithTimeout('https://catalogue.bnf.fr/api/SRU?'+params.toString(),12000);
+  const raw=await (scheduleRequest?scheduleRequest('bnf',request):request());
   const xml=new DOMParser().parseFromString(raw,'application/xml');
   if(xml.getElementsByTagName('parsererror').length)throw new Error('réponse XML illisible');
   const records=Array.from(xml.getElementsByTagNameNS('*','record'));
@@ -1073,14 +1076,42 @@ async function runGenreScan(){
   const queue=books.slice();
   genreScanRunning=true;genreScanPaused=false;genreScanStopRequested=false;
   genreScanStats={total:queue.length,processed:0,updated:0,unchanged:0,errors:0};
-  const status=document.getElementById('genre-scan-status');let pending=[];
-  const waitPaused=async()=>{while(genreScanPaused&&!genreScanStopRequested){if(status)status.textContent='Scan en pause. Appuie sur Reprendre pour continuer.';await sleep(350);}};
-  const savePending=async()=>{if(!pending.length)return;const batch=pending;pending=[];await persistMetadataBooksInBatches(batch,status,30,true);};
+  const status=document.getElementById('genre-scan-status');
+  const concurrency=Math.min(3,queue.length);
+  const requestIntervals={googleBooks:500,openLibrary:1100,bnf:600};
+  const nextRequestAt={googleBooks:0,openLibrary:0,bnf:0};
+  const requestQueues={googleBooks:Promise.resolve(),openLibrary:Promise.resolve(),bnf:Promise.resolve()};
+  let pending=[],nextIndex=0,fatalError=null,saveFailure=null,saveChain=Promise.resolve();
+  const waitPaused=async()=>{while(genreScanPaused&&!genreScanStopRequested){if(status)status.textContent='Scan en pause. Les recherches déjà lancées se terminent ; aucune nouvelle recherche ne démarre.';await sleep(350);}};
+  const scheduleRequest=(source,request)=>{
+    const previous=requestQueues[source]||Promise.resolve();
+    let release;
+    const slot=new Promise(resolve=>{release=resolve;});
+    requestQueues[source]=previous.then(async()=>{
+      const wait=Math.max(0,nextRequestAt[source]-Date.now());
+      if(wait)await sleep(wait);
+      nextRequestAt[source]=Date.now()+requestIntervals[source];
+      release();
+    });
+    return slot.then(request);
+  };
+  const savePending=async(force=false)=>{
+    const operation=saveChain.then(async()=>{
+      if(saveFailure)throw saveFailure;
+      while(pending.length>=30||(force&&pending.length)){
+        const batch=pending.splice(0,30);
+        try{await persistMetadataBooksInBatches(batch,status,30,true);}
+        catch(err){pending.unshift(...batch);saveFailure=err;throw err;}
+      }
+    });
+    saveChain=operation.catch(()=>{});
+    return operation;
+  };
   const lookup=async book=>{
     const tasks=[];
-    if(sources.googleBooks)tasks.push(['googleBooks','Google Books',()=>searchGoogleBookGenreSubjects(book)]);
-    if(sources.openLibrary)tasks.push(['openLibrary','Open Library',()=>searchOpenLibraryGenreSubjects(book)]);
-    if(sources.bnf)tasks.push(['bnf','BnF',()=>searchBnfGenreSubjects(book)]);
+    if(sources.googleBooks)tasks.push(['googleBooks','Google Books',()=>searchGoogleBookGenreSubjects(book,scheduleRequest)]);
+    if(sources.openLibrary)tasks.push(['openLibrary','Open Library',()=>searchOpenLibraryGenreSubjects(book,scheduleRequest)]);
+    if(sources.bnf)tasks.push(['bnf','BnF',()=>searchBnfGenreSubjects(book,scheduleRequest)]);
     const outcomes=await Promise.all(tasks.map(async task=>{
       if(!genreScanSourceAvailability[task[0]])return {source:task[1],subjects:[],error:''};
       try{return {source:task[1],subjects:await task[2](),error:''};}
@@ -1092,38 +1123,49 @@ async function runGenreScan(){
     }));
     return {subjects:outcomes.flatMap(item=>item.subjects),errors:outcomes.filter(item=>item.error).map(item=>item.error)};
   };
-  try{
-    if(status)status.textContent='Démarrage : reclassification complète de '+queue.length.toLocaleString('fr-FR')+' livres.';
-    renderGenreScanUI();
-    for(let i=0;i<queue.length;i++){
-      await waitPaused();if(genreScanStopRequested)break;
-      const book=queue[i];
-      if(status)status.textContent='Recherche '+(i+1)+'/'+queue.length+' — '+book.title+' / '+book.author;
-      if(!txt(book.title)){
-        genreScanStats.errors++;
-      }else{
-        const result=await lookup(book),discovered=mapGenreSubjects(result.subjects),existing=mapGenreSubjects(rawGenresForBook(book));
-        const finalGenres=discovered.length?discovered:existing,nextSource=finalGenres.join(', '),nextPrimary=finalGenres[0]||'';
-        const changed=JSON.stringify(book.genres||[])!==JSON.stringify(finalGenres)||String(book.genre||'')!==nextPrimary||String(book.genreSource||'')!==nextSource;
-        if(changed){book.genres=finalGenres;book.genre=nextPrimary;book.genreSource=nextSource;dirtyBooks.add(book.id);pending.push(book);genreScanStats.updated++;}
-        else genreScanStats.unchanged++;
-        if(result.errors.length)genreScanStats.errors++;
-      }
-      genreScanStats.processed++;renderGenreScanProgress();
-      if(pending.length>=30)await savePending();
-      if(status)status.textContent='Traités '+genreScanStats.processed+'/'+genreScanStats.total+' — '+book.title+(book.genres?.length?' · '+book.genres.join(', '):' · aucune catégorie reconnue');
-      if(i<queue.length-1)await sleep(950);
+  const processBook=async(book,index)=>{
+    if(!txt(book.title)){
+      genreScanStats.errors++;
+    }else{
+      const result=await lookup(book),discovered=mapGenreSubjects(result.subjects),existing=mapGenreSubjects(rawGenresForBook(book));
+      const finalGenres=discovered.length?discovered:existing,nextSource=finalGenres.join(', '),nextPrimary=finalGenres[0]||'';
+      const changed=JSON.stringify(book.genres||[])!==JSON.stringify(finalGenres)||String(book.genre||'')!==nextPrimary||String(book.genreSource||'')!==nextSource;
+      if(changed){book.genres=finalGenres;book.genre=nextPrimary;book.genreSource=nextSource;dirtyBooks.add(book.id);pending.push(book);genreScanStats.updated++;}
+      else genreScanStats.unchanged++;
+      if(result.errors.length)genreScanStats.errors++;
     }
-    await savePending();
+    genreScanStats.processed++;
+    renderGenreScanProgress();
+    if(status)status.textContent='Traités '+genreScanStats.processed+'/'+genreScanStats.total+' — '+book.title+(book.genres?.length?' · '+book.genres.join(', '):' · aucune catégorie reconnue');
+    if(pending.length>=30)await savePending(false);
+  };
+  const worker=async()=>{
+    while(true){
+      await waitPaused();
+      if(genreScanStopRequested||fatalError)return;
+      const index=nextIndex++;
+      if(index>=queue.length)return;
+      const book=queue[index];
+      if(status)status.textContent='Recherche '+(index+1)+'/'+queue.length+' — '+book.title+' / '+book.author;
+      try{await processBook(book,index);}
+      catch(err){fatalError=fatalError||err;genreScanStopRequested=true;genreScanPaused=false;return;}
+    }
+  };
+  try{
+    if(status)status.textContent='Démarrage : '+queue.length.toLocaleString('fr-FR')+' livres, jusqu’à '+concurrency+' recherches simultanées. Les sources sont limitées en fréquence.';
+    renderGenreScanUI();
+    await Promise.all(Array.from({length:concurrency},()=>worker()));
+    await savePending(true);
+    if(fatalError)throw fatalError;
     if(status){
-      const ended=genreScanStopRequested?'Scan arrêté. Les lots déjà traités ont été enregistrés.':genreScanStats.processed===genreScanStats.total?'Scan terminé.':'Scan interrompu. Les lots déjà traités ont été enregistrés.';
+      const ended=genreScanStopRequested?'Scan arrêté. Les recherches déjà lancées et les lots traités ont été enregistrés.':genreScanStats.processed===genreScanStats.total?'Scan terminé.':'Scan interrompu. Les lots déjà traités ont été enregistrés.';
       const unavailable=Object.entries(genreScanSourceAvailability).filter(entry=>sources[entry[0]]&&entry[1]===false).map(entry=>({googleBooks:'Google Books',openLibrary:'Open Library',bnf:'BnF'}[entry[0]]));
       status.textContent=ended+' '+genreScanStats.updated.toLocaleString('fr-FR')+' livre(s) classé(s), '+genreScanStats.unchanged.toLocaleString('fr-FR')+' inchangé(s), '+genreScanStats.errors.toLocaleString('fr-FR')+' erreur(s).'+(unavailable.length?' Source(s) suspendue(s) pour le reste du scan : '+unavailable.join(', ')+'.':'');
     }
   }catch(err){
     let message=err.message||'erreur inconnue';
-    try{await savePending();}catch(saveErr){message+=' ; sauvegarde impossible : '+(saveErr.message||saveErr);}
-    if(status)status.textContent='Scan interrompu : '+message+'. Les lots déjà enregistrés sont conservés.';
+    try{await savePending(true);}catch(saveErr){message+=' ; sauvegarde impossible : '+(saveErr.message||saveErr);}
+    if(status)status.textContent='Scan interrompu : '+message+'. Les lots déjà enregistrés sont conservés ; les modifications non sauvegardées restent signalées pour nouvelle tentative.';
     toast('Scan des genres interrompu : '+message);
   }finally{
     genreScanRunning=false;genreScanPaused=false;genreScanStopRequested=false;
@@ -1831,7 +1873,7 @@ function isGoogleBooksQuotaError(error){
   const message=String(error?.message||error);
   return /HTTP 429|HTTP 403.*(quotaExceeded|dailyLimitExceeded|rateLimitExceeded|userRateLimitExceeded|RESOURCE_EXHAUSTED|tooManyRequests|rateLimit)/i.test(message);
 }
-async function fetchGoogleBooksJson(url,timeoutMs=7000){
+async function fetchGoogleBooksJson(url,timeoutMs=7000,beforeAttempt=null){
   const keys=getGoogleBooksApiKeys();
   if(!keys.length)throw new Error('Aucune clé API Google Books configurée.');
   let retriesForCurrentKey=0,lastError=null;
@@ -1842,6 +1884,7 @@ async function fetchGoogleBooksJson(url,timeoutMs=7000){
       throw new Error('Quota épuisé sur toutes les clés Google Books configurées pour cette session.'+detail);
     }
     try{
+      if(beforeAttempt)await beforeAttempt();
       const data=await fetchJsonWithTimeout(googleBooksApiUrl(url,key),timeoutMs);
       return data;
     }catch(err){
@@ -1870,10 +1913,10 @@ async function fetchGoogleBooksJson(url,timeoutMs=7000){
     }
   }
 }
-async function fetchOpenLibraryJson(url,timeoutMs=12000){
+async function fetchOpenLibraryJson(url,timeoutMs=12000,beforeAttempt=null){
   let lastError=null;
   for(let attempt=0;attempt<3;attempt++){
-    try{return await fetchJsonWithTimeout(url,timeoutMs);}
+    try{if(beforeAttempt)await beforeAttempt();return await fetchJsonWithTimeout(url,timeoutMs);}
     catch(err){
       lastError=err;
       const message=String(err?.message||err);
@@ -2647,7 +2690,7 @@ document.getElementById('stop-scanner').onclick=stopBarcodeScanner;
 document.getElementById('scanner-manual').onclick=()=>{stopBarcodeScanner();closeModal('scanner-modal');document.getElementById('book-isbn').focus()};
 document.querySelectorAll('[data-close="scanner-modal"]').forEach(b=>b.addEventListener('click',stopBarcodeScanner));
 document.getElementById('scanner-modal').addEventListener('click',e=>{if(e.target.id==='scanner-modal')stopBarcodeScanner()});
-initIsbnSourceSettings();initGenreSourceSettings();setupInstallPrompt();if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('./service-worker.js?v=40',{updateViaCache:'none'}).then(reg=>reg.update()).catch(err=>console.warn('Actualisation du cache Reliure impossible :',err)));
+initIsbnSourceSettings();initGenreSourceSettings();setupInstallPrompt();if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('./service-worker.js?v=41',{updateViaCache:'none'}).then(reg=>reg.update()).catch(err=>console.warn('Actualisation du cache Reliure impossible :',err)));
 setConnectionLabel('Non connecté',false);updateCounts();renderSidebarGroups();renderBooks();renderGroups();renderMaintenance();restoreGoogleSession();
 </script>
 </body>
