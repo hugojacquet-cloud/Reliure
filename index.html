@@ -81,7 +81,7 @@
 <body>
 <div class="app">
 <aside class="sidebar" id="sidebar">
-  <div class="brand"><div class="brand-mark">R</div><div><div class="brand-name">Reliure</div><div class="brand-sub">Bibliothèque personnelle</div><div class="brand-version">Version 1.4.16 · 24/12/2026</div></div></div>
+  <div class="brand"><div class="brand-mark">R</div><div><div class="brand-name">Reliure</div><div class="brand-sub">Bibliothèque personnelle</div><div class="brand-version">Version 1.4.17 · 24/12/2026</div></div></div>
   <div class="nav-label">Ma collection</div>
   <button class="nav-item active" data-page="library"><span class="nav-icon">▤</span> Tous les livres <span class="nav-count" id="side-total">0</span></button>
   <button class="nav-item" data-page="reading"><span class="nav-icon">◷</span> En cours de lecture <span class="nav-count" id="side-reading">0</span></button>
@@ -168,6 +168,17 @@
   <div class="panel isbn-match-panel">
     <h3>3. Retrouver les ISBN manquants</h3>
     <p class="subtitle">Recherche par titre et auteur. Les correspondances restent des propositions : aucun ISBN ne sera ajouté sans ta validation.</p>
+    <div class="google-books-key-config">
+      <label for="isbndb-api-key">Clé API ISBNdb (facultative)</label>
+      <div class="google-books-key-row">
+        <input id="isbndb-api-key" type="password" autocomplete="off" spellcheck="false" placeholder="Colle ici ta clé REST ISBNdb">
+        <button class="secondary-btn" id="isbndb-key-save" type="button">Enregistrer</button>
+        <button class="secondary-btn" id="isbndb-key-test" type="button">Tester</button>
+        <button class="secondary-btn" id="isbndb-key-clear" type="button">Effacer</button>
+      </div>
+      <div class="maintenance-status" id="isbndb-key-status">Aucune clé configurée. ISBNdb sera ignoré ; Google Books, Open Library et la BnF restent disponibles.</div>
+      <p class="maintenance-note">La clé est conservée uniquement dans ce navigateur, jamais dans Google Sheets ni dans GitHub. Colle uniquement la clé, sans « Bearer ». L’API nécessite un accès ISBNdb actif. <a href="https://isbndb.com/isbn-lookup" target="_blank" rel="noopener noreferrer">Recherche manuelle ISBNdb</a> · <a href="https://isbndb.com/isbndb-api-documentation-v2" target="_blank" rel="noopener noreferrer">Documentation API</a>.</p>
+    </div>
     <div class="maintenance-summary" id="isbn-match-summary">Connecte-toi à Google Sheets pour compter les livres sans ISBN.</div>
     <label class="maintenance-check"><input type="checkbox" id="isbn-match-retry"> Rechercher à nouveau les livres déjà analysés</label>
     <div class="maintenance-actions">
@@ -176,10 +187,10 @@
       <button class="danger-btn" id="isbn-match-stop" disabled>Arrêter</button>
     </div>
     <div class="scan-progress"><div class="scan-progress-fill" id="isbn-match-progress"></div></div>
-    <div class="maintenance-status" id="isbn-match-status">Recherche Google Books → Open Library → BnF. Progression et propositions enregistrées dans Google Sheets.</div>
+    <div class="maintenance-status" id="isbn-match-status">Recherche Google Books → Open Library → ISBNdb (si clé configurée) → BnF. Progression et propositions enregistrées dans Google Sheets.</div>
     <div class="scan-counts" id="isbn-match-counts"></div>
     <div class="isbn-match-results" id="isbn-match-results"></div>
-    <p class="maintenance-note">Les scores mesurent la similarité du titre et de l'auteur : ce ne sont pas des probabilités. Open Library est interrogé uniquement lorsque Google Books ne fournit pas de correspondance très forte, avec un délai entre les recherches. Garde Reliure ouverte pendant le traitement.</p>
+    <p class="maintenance-note">Les scores mesurent la similarité du titre et de l'auteur : ce ne sont pas des probabilités. ISBNdb est interrogé uniquement si une clé est enregistrée et si les autres sources ne donnent pas de correspondance très forte. Les requêtes ISBNdb sont espacées d’environ une seconde. Garde Reliure ouverte pendant le traitement.</p>
   </div>
 
   <div class="panel isbn-match-panel">
@@ -235,6 +246,7 @@ const CONFIG={
   META_SHEET:'Reliure - Données'
 };
 const GOOGLE_BOOKS_API_KEY_STORAGE='reliure_google_books_api_key';
+const ISBNDB_API_KEY_STORAGE='reliure_isbndb_api_key';
 const palette=[['#31594d','#83a28a'],['#9b5948','#d6a17f'],['#343f61','#8b9ab2'],['#82704c','#c7b27c'],['#514a68','#a19ab8'],['#435f72','#9bb6bd'],['#6d454e','#bd8990'],['#555d42','#a2a979']];
 let books=[],groups=[],quick='all',page='library',view='grid',activeGroup=null,editingBook=null,editingGroup=null,toastTimer,currentPage=1;
 const pageSize=60;
@@ -247,6 +259,7 @@ const oldMetaSchemas={};
 let selectionMode=false,selectedBookIds=new Set(),pendingGroupTarget='',addSelectionToNewGroup=false,barcodeStream=null,barcodeFrame=null,barcodeDetector=null,barcodeReader=null,barcodeControls=null,deferredInstallPrompt=null;
 let genreCleanupMap=new Map(),genreCleanupRaw=new Map(),genreCleanupPlan=null,coverScanRunning=false,coverScanPaused=false,coverScanStopRequested=false,coverScanStats={total:0,processed:0,found:0,missing:0,retry:0,errors:0};
 let isbnMatchRunning=false,isbnMatchPaused=false,isbnMatchStopRequested=false,isbnMatchStats={total:0,processed:0,proposed:0,high:0,missing:0,errors:0};
+let isbnDbLastRequestAt=0;
 let isbnGroupClassificationRunning=false;
 const DEFAULT_GROUPS=[{id:'g-tri',name:'À trier',icon:'⌕',color:'#b59a58',description:'Entrées de l’onglet « A TRIER » du classeur.'}];
 function setConnectionLabel(label,connected=false){const el=document.getElementById('connection-label'),btn=document.getElementById('connect-btn');if(el)el.textContent=label;if(btn)btn.textContent=connected?'Déconnexion':'Connexion Google';}
@@ -1506,6 +1519,114 @@ function clearGoogleBooksApiKey(){
   const input=document.getElementById('google-books-api-key');if(input)input.value='';
   renderGoogleBooksKeyStatus();toast('Clé Google Books effacée de cet appareil.');
 }
+function getIsbnDbApiKey(){
+  try{return String(localStorage.getItem(ISBNDB_API_KEY_STORAGE)||'').trim();}catch{return '';}
+}
+function renderIsbnDbApiKeyStatus(){
+  const status=document.getElementById('isbndb-key-status');
+  if(!status)return;
+  status.textContent=getIsbnDbApiKey()
+    ?'Clé ISBNdb enregistrée sur cet appareil. La recherche ISBNdb sera utilisée en complément des autres sources.'
+    :'Aucune clé configurée. ISBNdb sera ignoré ; les autres sources restent disponibles.';
+}
+function saveIsbnDbApiKey(){
+  const input=document.getElementById('isbndb-api-key'),key=String(input?.value||'').trim();
+  if(!key){toast('Colle une clé REST ISBNdb avant de l’enregistrer.');return;}
+  if(key.length<8||key.length>300||/\\s/.test(key)){toast('Format de clé non reconnu. Colle uniquement la clé REST, sans espace ni préfixe Bearer.');return;}
+  try{localStorage.setItem(ISBNDB_API_KEY_STORAGE,key);}
+  catch{toast('Impossible d’enregistrer la clé dans ce navigateur.');return;}
+  if(input)input.value='';
+  renderIsbnDbApiKeyStatus();toast('Clé ISBNdb enregistrée sur cet appareil.');
+}
+function clearIsbnDbApiKey(){
+  try{localStorage.removeItem(ISBNDB_API_KEY_STORAGE);}catch{}
+  const input=document.getElementById('isbndb-api-key');if(input)input.value='';
+  renderIsbnDbApiKeyStatus();toast('Clé ISBNdb effacée de cet appareil.');
+}
+async function fetchIsbnDbSearchResults(book,timeoutMs=12000){
+  const key=getIsbnDbApiKey();
+  if(!key)throw new Error('Aucune clé API ISBNdb configurée.');
+  const wait=Math.max(0,1100-(Date.now()-isbnDbLastRequestAt));
+  if(wait)await sleep(wait);
+  isbnDbLastRequestAt=Date.now();
+  const params=new URLSearchParams({
+    text:String(book.title||'').trim().slice(0,150),
+    author:String(book.author||'').trim().slice(0,150),
+    page:'1',
+    pageSize:'15'
+  });
+  const url='https://api2.isbndb.com/search/books?'+params.toString();
+  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),timeoutMs);
+  try{
+    const response=await fetch(url,{
+      headers:{Accept:'application/json',Authorization:key},
+      signal:controller.signal
+    });
+    let payload={};
+    try{payload=await response.json();}catch{}
+    if(!response.ok){
+      const detail=String(payload.errorMessage||payload.message||'').trim();
+      if(response.status===401)throw new Error('ISBNdb refuse la clé (HTTP 401). Vérifie la clé et l’état de l’abonnement.');
+      if(response.status===403)throw new Error('Accès ISBNdb refusé (HTTP 403). Vérifie les droits de ton offre.');
+      if(response.status===404)throw new Error('Aucune correspondance ISBNdb (HTTP 404).');
+      if(response.status===429)throw new Error('Quota ISBNdb atteint (HTTP 429). Vérifie les limites de ton offre.');
+      if(response.status===503)throw new Error('ISBNdb est temporairement indisponible (HTTP 503). Réessaie plus tard.');
+      throw new Error('ISBNdb HTTP '+response.status+(detail?' — '+detail:''));
+    }
+    return {
+      books:Array.isArray(payload.data)?payload.data:[],
+      total:Number(payload.total)||0,
+      rateLimit:response.headers.get('ratelimit')||'',
+      ratePolicy:response.headers.get('ratelimit-policy')||''
+    };
+  }catch(err){
+    if(err?.name==='AbortError')throw new Error('Délai dépassé après '+Math.round(timeoutMs/1000)+' s.');
+    if(err instanceof TypeError||/failed to fetch|networkerror|load failed/i.test(String(err?.message||''))){
+      throw new Error('Connexion impossible depuis le navigateur (CORS ou réseau). Si la clé est correcte, un relais serveur pourra être nécessaire.');
+    }
+    throw err;
+  }finally{clearTimeout(timer);}
+}
+async function searchIsbnDbMatches(book){
+  if(!getIsbnDbApiKey())return [];
+  const result=await fetchIsbnDbSearchResults(book,12000),out=[];
+  for(const item of result.books){
+    const candidate=buildIsbnCandidate(book,{
+      isbn:item.isbn13||item.isbn||item.isbn10,
+      title:item.title,
+      author:item.authors||[],
+      publisher:item.publisher,
+      year:item.date_published,
+      language:item.language,
+      cover:item.image||'',
+      source:'ISBNdb',
+      sourceUrl:''
+    });
+    if(candidate)out.push(candidate);
+  }
+  return out;
+}
+async function testIsbnDbApiKey(){
+  const status=document.getElementById('isbndb-key-status');
+  if(!getIsbnDbApiKey()){
+    if(status)status.textContent='Aucune clé configurée. Enregistre une clé ISBNdb avant de lancer le test.';
+    return;
+  }
+  const sample=books.find(book=>!bookHasValidIsbn(book)&&txt(book.title)&&txt(book.author))
+    ||{title:'Campbell Biology',author:'Jane B. Reece'};
+  if(status)status.textContent='Test ISBNdb en cours sur « '+sample.title+' »…';
+  const button=document.getElementById('isbndb-key-test');
+  if(button)button.disabled=true;
+  try{
+    const result=await fetchIsbnDbSearchResults(sample,12000);
+    const rate=result.rateLimit?' · quota '+result.rateLimit:'';
+    if(status)status.textContent='Connexion ISBNdb réussie. '+result.books.length.toLocaleString('fr-FR')+' résultat(s) brut(s) pour le test'+rate+'.';
+    toast('Connexion ISBNdb réussie.');
+  }catch(err){
+    if(status)status.textContent='Test ISBNdb impossible : '+(err.message||'erreur inconnue');
+    toast('Test ISBNdb impossible : '+(err.message||'erreur inconnue'));
+  }finally{if(button)button.disabled=false;}
+}
 function renderCoverScanProgress(){
   renderCoverScanErrors();
   const bar=document.getElementById('cover-scan-progress'),status=document.getElementById('cover-scan-status'),counts=document.getElementById('cover-scan-counts');
@@ -1520,6 +1641,7 @@ function renderCoverScanProgress(){
 }
 function renderMaintenance(){
   renderGoogleBooksKeyStatus();
+  renderIsbnDbApiKeyStatus();
   const summary=document.getElementById('cover-scan-summary');
   if(summary){
     const missing=books.filter(b=>!b.cover),withIsbn=missing.filter(validBookIsbn),noIsbn=missing.length-withIsbn.length;
@@ -2000,6 +2122,10 @@ async function findIsbnMatchesForBook(book){
     catch(err){errors.push('Open Library : '+(err.message||'erreur'));}
     best=mergeIsbnCandidates(candidates);
   }
+  if(getIsbnDbApiKey()&&(!best.length||best[0].score<95)){
+    try{candidates.push(...await searchIsbnDbMatches(book));best=mergeIsbnCandidates(candidates);}
+    catch(err){errors.push('ISBNdb : '+(err.message||'erreur'));}
+  }
   if(!best.length||best[0].score<90){
     try{candidates.push(...await searchBnfMatches(book));best=mergeIsbnCandidates(candidates);}
     catch(err){errors.push('BnF : '+(err.message||'erreur'));}
@@ -2231,6 +2357,9 @@ document.getElementById('analyze-genres').onclick=analyzeGenreCleanup;
 document.getElementById('apply-genres').onclick=applyGenreCleanup;
 document.getElementById('google-books-key-save').onclick=saveGoogleBooksApiKey;
 document.getElementById('google-books-key-clear').onclick=clearGoogleBooksApiKey;
+document.getElementById('isbndb-key-save').onclick=saveIsbnDbApiKey;
+document.getElementById('isbndb-key-test').onclick=testIsbnDbApiKey;
+document.getElementById('isbndb-key-clear').onclick=clearIsbnDbApiKey;
 document.getElementById('cover-scan-start').onclick=runGlobalCoverScan;
 document.getElementById('cover-scan-pause').onclick=()=>{if(coverScanRunning){coverScanPaused=!coverScanPaused;renderCoverScanProgress();}};
 document.getElementById('cover-scan-stop').onclick=()=>{if(coverScanRunning){coverScanStopRequested=true;coverScanPaused=false;document.getElementById('cover-scan-status').textContent='Arrêt demandé. Enregistrement du livre en cours…';}};
@@ -2253,7 +2382,7 @@ document.getElementById('stop-scanner').onclick=stopBarcodeScanner;
 document.getElementById('scanner-manual').onclick=()=>{stopBarcodeScanner();closeModal('scanner-modal');document.getElementById('book-isbn').focus()};
 document.querySelectorAll('[data-close="scanner-modal"]').forEach(b=>b.addEventListener('click',stopBarcodeScanner));
 document.getElementById('scanner-modal').addEventListener('click',e=>{if(e.target.id==='scanner-modal')stopBarcodeScanner()});
-setupInstallPrompt();if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('./service-worker.js?v=32',{updateViaCache:'none'}).then(reg=>reg.update()).catch(err=>console.warn('Actualisation du cache Reliure impossible :',err)));
+setupInstallPrompt();if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('./service-worker.js?v=33',{updateViaCache:'none'}).then(reg=>reg.update()).catch(err=>console.warn('Actualisation du cache Reliure impossible :',err)));
 setConnectionLabel('Non connecté',false);updateCounts();renderSidebarGroups();renderBooks();renderGroups();renderMaintenance();restoreGoogleSession();
 </script>
 </body>
