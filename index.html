@@ -87,6 +87,8 @@
 .isbn-match-candidate-dismiss{border:1px solid #e6d6ce;background:#fffaf7;color:#9b5b4b;border-radius:9px;font-weight:600}
 @media(max-width:850px){.isbn-match-results{grid-template-columns:1fr}}
 @media(max-width:560px){.isbn-match-filter button{flex:1 1 42%;}}
+
+.genre-filter-panel{background:var(--paper);border:1px solid var(--line);border-radius:14px;padding:13px 15px;margin:-5px 0 16px}.genre-filter-heading{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:10px}.genre-filter-heading strong{font-size:12px}.genre-filter-heading>span{font-size:10px;color:#8b9389}.genre-filter-mode{display:flex;gap:4px;margin-left:auto;background:#eff0e9;border-radius:9px;padding:3px}.genre-filter-mode button{border:0;background:transparent;color:#737b72;border-radius:7px;padding:6px 9px;font-size:10px;font-weight:600}.genre-filter-mode button.active{background:#fffefa;color:var(--green);box-shadow:0 1px 4px #00000012}.genre-filter-options{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:7px}.genre-filter-option{display:flex;align-items:center;gap:6px;background:#f5f5ef;border-radius:8px;padding:7px 8px;min-width:0;font-size:10px;color:#566257;cursor:pointer}.genre-filter-option input{accent-color:var(--green);margin:0;flex:none}.genre-filter-option .genre-emoji{font-size:13px}.genre-filter-option .genre-count{margin-left:auto;color:#9aa096;font-size:9px}.genre-source-options{display:flex;gap:12px;flex-wrap:wrap;margin:13px 0}.genre-source-options .maintenance-check{margin:0}.genre-filter-option:has(input:checked){background:#e8efe8;color:var(--green);font-weight:700}@media(max-width:1050px){.genre-filter-options{grid-template-columns:repeat(4,minmax(0,1fr))}}@media(max-width:700px){.genre-filter-options{grid-template-columns:repeat(2,minmax(0,1fr))}.genre-filter-heading{align-items:flex-start}.genre-filter-mode{margin-left:0;width:100%}.genre-filter-mode button{flex:1}}
 </style>
 </head>
 <body>
@@ -131,7 +133,7 @@
       <button class="quick-filter" data-filter="favorite">♥ Favoris</button>
       <button class="quick-filter" data-filter="owned">En ma possession</button>
     </div>
-    <div class="toolbar"><div class="toolbar-left"><div class="select-wrap"><select id="genre-filter"><option value="">Tous les genres</option></select></div><div class="select-wrap"><select id="format-filter"><option value="">Tous les formats</option><option>EPUB</option><option>PDF</option><option>Broché</option><option>Poche</option><option>Relié</option><option>Numérique</option><option>Audio</option><option>Physique</option></select></div><div class="select-wrap"><select id="year-filter"><option value="">Toutes les années</option></select></div><button class="secondary-btn" id="reset-filters" style="font-size:10px;padding:9px 10px">Réinitialiser</button></div><div class="toolbar-right"><span class="result-count" id="result-count">0 livre</span><div class="select-wrap"><select id="sort-select"><option value="recent">Ordre du classeur</option><option value="title">Titre A → Z</option><option value="author">Auteur A → Z</option><option value="rating">Meilleures notes</option><option value="year">Année de publication</option></select></div><div class="view-switch"><button class="active" data-view="grid" title="Vue en grille">▦</button><button data-view="list" title="Vue en liste">☷</button></div><button class="secondary-btn selection-toggle" id="toggle-select" type="button">Sélectionner</button></div></div>
+    <div class="genre-filter-panel" id="genre-filter-panel"><div class="genre-filter-heading"><strong>Genres et caractéristiques</strong><span id="genre-filter-selection">Aucun filtre sélectionné</span><div class="genre-filter-mode"><button type="button" class="active" data-genre-mode="or">OU · au moins un</button><button type="button" data-genre-mode="and">ET · tous</button></div></div><div class="genre-filter-options" id="genre-filter-options"></div></div><div class="toolbar"><div class="toolbar-left"><div class="select-wrap"><select id="format-filter"><option value="">Tous les formats</option><option>EPUB</option><option>PDF</option><option>Broché</option><option>Poche</option><option>Relié</option><option>Numérique</option><option>Audio</option><option>Physique</option></select></div><div class="select-wrap"><select id="year-filter"><option value="">Toutes les années</option></select></div><button class="secondary-btn" id="reset-filters" style="font-size:10px;padding:9px 10px">Réinitialiser</button></div><div class="toolbar-right"><span class="result-count" id="result-count">0 livre</span><div class="select-wrap"><select id="sort-select"><option value="recent">Ordre du classeur</option><option value="title">Titre A → Z</option><option value="author">Auteur A → Z</option><option value="rating">Meilleures notes</option><option value="year">Année de publication</option></select></div><div class="view-switch"><button class="active" data-view="grid" title="Vue en grille">▦</button><button data-view="list" title="Vue en liste">☷</button></div><button class="secondary-btn selection-toggle" id="toggle-select" type="button">Sélectionner</button></div></div>
     <div id="bulk-actions" class="bulk-actions" hidden><strong id="bulk-count">0 livre sélectionné</strong><select id="bulk-group-target" aria-label="Choisir un groupe"><option value="">Choisir un groupe…</option></select><button class="primary-btn" id="bulk-add-to-group" type="button">Ajouter au groupe</button><button class="secondary-btn" id="bulk-new-group" type="button">Créer un groupe</button><button class="secondary-btn" id="bulk-cancel" type="button">Annuler</button></div>
     <div id="books-container" class="book-grid"></div>
     <div id="pagination" class="pagination" aria-label="Pagination de la bibliothèque"></div>
@@ -142,12 +144,18 @@
   <div class="page-intro"><div class="eyebrow">QUALITÉ DU CATALOGUE</div><p class="subtitle">Harmoniser les genres et compléter les couvertures sans modifier les livres déjà illustrés.</p></div>
   <div class="maintenance-layout">
     <div class="panel">
-      <h3>1. Harmoniser les genres</h3>
-      <p class="subtitle">Les variantes de casse, d’accents, de ponctuation et les synonymes évidents sont regroupés. Les propositions restent modifiables avant application.</p>
-      <div class="maintenance-summary" id="genre-clean-summary">Connecte-toi à Google Sheets pour analyser les genres.</div>
-      <div class="maintenance-actions"><button class="secondary-btn" id="analyze-genres">Analyser les genres</button><button class="primary-btn" id="apply-genres" disabled>Appliquer les harmonisations</button></div>
-      <div class="maintenance-preview" id="genre-clean-preview"></div>
-      <div class="maintenance-status" id="genre-clean-status"></div>
+      <h3>1. Reclassifier tous les genres</h3>
+      <p class="subtitle">Recherche complète des sujets dans les sources bibliographiques, puis conversion vers une nomenclature unique. Les propositions sont enregistrées par lots dans Google Sheets.</p>
+      <div class="maintenance-summary" id="genre-scan-summary">Connecte-toi à Google Sheets pour compter les livres à reclassifier.</div>
+      <div class="genre-source-options">
+        <label class="maintenance-check"><input type="checkbox" id="genre-source-google"> Google Books (clé API requise)</label>
+        <label class="maintenance-check"><input type="checkbox" id="genre-source-openlibrary" checked> Open Library</label>
+        <label class="maintenance-check"><input type="checkbox" id="genre-source-bnf" checked> BnF</label>
+      </div>
+      <div class="maintenance-actions"><button class="primary-btn" id="genre-scan-start">Scanner tous les livres</button><button class="secondary-btn" id="genre-scan-pause" disabled>Pause</button><button class="danger-btn" id="genre-scan-stop" disabled>Arrêter</button></div>
+      <div class="scan-progress"><div class="scan-progress-fill" id="genre-scan-progress"></div></div>
+      <div class="scan-counts" id="genre-scan-counts"></div>
+      <div class="maintenance-status" id="genre-scan-status">Le scan porte sur les deux onglets. Les ISBN, couvertures, notes, statuts et groupes sont conservés. Une absence de réponse ne supprime pas le classement existant.</div>
     </div>
     <div class="panel">
       <h3>2. Scan global des couvertures</h3>
@@ -285,7 +293,10 @@ const COVER_META_HEADERS=['Source couverture','Date récupération couverture','
 const ISBN_MATCH_HEADERS=['Propositions ISBN Reliure','Date recherche ISBN Reliure','Résultat recherche ISBN Reliure'];
 const oldMetaSchemas={};
 let selectionMode=false,selectedBookIds=new Set(),pendingGroupTarget='',addSelectionToNewGroup=false,barcodeStream=null,barcodeFrame=null,barcodeDetector=null,barcodeReader=null,barcodeControls=null,deferredInstallPrompt=null;
-let genreCleanupMap=new Map(),genreCleanupRaw=new Map(),genreCleanupPlan=null,coverScanRunning=false,coverScanPaused=false,coverScanStopRequested=false,coverScanStats={total:0,processed:0,found:0,missing:0,retry:0,errors:0};
+let selectedGenreKeys=new Set(),genreFilterMode='or',genreScanRunning=false,genreScanPaused=false,genreScanStopRequested=false,genreScanStats={total:0,processed:0,updated:0,unchanged:0,errors:0};
+const GENRE_SCAN_SOURCE_STORAGE='reliure_genre_scan_sources';
+const DEFAULT_GENRE_SCAN_SOURCES={googleBooks:false,openLibrary:true,bnf:true};
+const GENRE_TAXONOMY=[{label:'Fiction',emoji:'📖'},{label:'Jeunesse',emoji:'🧒'},{label:'Non-fiction',emoji:'🧠'},{label:'Policier',emoji:'🔎'},{label:'Thriller',emoji:'🕵️'},{label:'Science-fiction',emoji:'🚀'},{label:'Fantasy',emoji:'🐉'},{label:'Fantastique',emoji:'✨'},{label:'Horreur',emoji:'👻'},{label:'Romance',emoji:'❤️'},{label:'Roman historique',emoji:'🏛️'},{label:'Histoire',emoji:'📜'},{label:'Biographie',emoji:'👤'},{label:'Philosophie',emoji:'💭'},{label:'Psychologie',emoji:'🧩'},{label:'Poésie',emoji:'🪶'},{label:'Théâtre',emoji:'🎭'},{label:'Bande dessinée',emoji:'💬'},{label:'Manga',emoji:'🎌'},{label:'Français',emoji:'🇫🇷'},{label:'Anglais',emoji:'🇬🇧'},{label:'Espagnol',emoji:'🇪🇸'},{label:'Allemand',emoji:'🇩🇪'},{label:'Italien',emoji:'🇮🇹'},{label:'Japonais',emoji:'🇯🇵'}];
 let isbnMatchRunning=false,isbnMatchPaused=false,isbnMatchStopRequested=false,isbnMatchView='proposals',isbnMatchStats={total:0,processed:0,proposed:0,high:0,missing:0,errors:0};
 
 let isbnGroupClassificationRunning=false;
