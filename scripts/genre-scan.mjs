@@ -416,8 +416,7 @@ function decodeXml(value) {
 }
 
 function xmlValues(node, name) {
-  const escaped = name.replace(/[-/\\^$*+?.()|[\]{}]/g, "\\$&");
-  const regex = new RegExp("<(?:[A-Za-z0-9_.-]+:)?" + escaped + "\\b[^>]*>([\\s\\S]*?)</(?:[A-Za-z0-9_.-]+:)?" + escaped + "\\s*>", "gi");
+  const regex = new RegExp("<(?:[A-Za-z0-9_.-]+:)?" + name + "\\b[^>]*>([\\s\\S]*?)</(?:[A-Za-z0-9_.-]+:)?" + name + "\\s*>", "gi");
   return Array.from(node.matchAll(regex), match => decodeXml(match[1])).filter(Boolean);
 }
 
