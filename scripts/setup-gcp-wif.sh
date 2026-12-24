@@ -22,6 +22,7 @@ gcloud services enable \
   iamcredentials.googleapis.com \
   sts.googleapis.com \
   sheets.googleapis.com \
+  cloudresourcemanager.googleapis.com \
   --project "$PROJECT_ID"
 
 if ! gcloud iam service-accounts describe "$SA_EMAIL" --project "$PROJECT_ID" >/dev/null 2>&1; then
