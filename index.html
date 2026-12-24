@@ -94,7 +94,7 @@
 <body>
 <div class="app">
 <aside class="sidebar" id="sidebar">
-  <div class="brand"><div class="brand-mark">R</div><div><div class="brand-name">Reliure</div><div class="brand-sub">Bibliothèque personnelle</div><div class="brand-version">Version 1.4.29 · 24/12/2026</div></div></div>
+  <div class="brand"><div class="brand-mark">R</div><div><div class="brand-name">Reliure</div><div class="brand-sub">Bibliothèque personnelle</div><div class="brand-version">Version 1.4.30 · 24/12/2026</div></div></div>
   <div class="nav-label">Ma collection</div>
   <button class="nav-item active" data-page="library"><span class="nav-icon">▤</span> Tous les livres <span class="nav-count" id="side-total">0</span></button>
   <button class="nav-item" data-page="reading"><span class="nav-icon">◷</span> En cours de lecture <span class="nav-count" id="side-reading">0</span></button>
@@ -145,7 +145,7 @@
   <div class="maintenance-layout">
     <div class="panel">
       <h3>1. Reclassifier tous les genres</h3>
-      <p class="subtitle">Recherche complète des sujets dans les sources bibliographiques, puis conversion vers une nomenclature unique. Les propositions sont enregistrées par lots dans Google Sheets.</p>
+      <p class="subtitle">Recherche des notices vérifiées par ISBN ou par titre et auteur, puis conversion des sujets en catégories strictes. Les anciens genres sont remplacés ; les autres données du livre sont conservées.</p>
       <div class="maintenance-summary" id="genre-scan-summary">Connecte-toi à Google Sheets pour compter les livres à reclassifier.</div>
       <div class="genre-source-options">
         <label class="maintenance-check"><input type="checkbox" id="genre-source-google"> Google Books (clé API requise)</label>
@@ -156,7 +156,7 @@
       <div class="maintenance-status" id="genre-scan-checkpoint-status"></div><button class="secondary-btn" id="genre-scan-checkpoint-clear" type="button">Effacer le point de reprise</button>
       <div class="scan-progress"><div class="scan-progress-fill" id="genre-scan-progress"></div></div>
       <div class="scan-counts" id="genre-scan-counts"></div>
-      <div class="maintenance-status" id="genre-scan-status">Le scan porte sur les deux onglets et peut durer longtemps. Garde Reliure ouverte ; Pause et Arrêt restent disponibles. Les ISBN, couvertures, notes, statuts et groupes sont conservés. Une absence de réponse ne supprime pas le classement existant.</div>
+      <div class="maintenance-status" id="genre-scan-status">Le scan porte sur les deux onglets. Les genres sont recalculés ; les ISBN, couvertures, notes, statuts et groupes restent inchangés. Si toutes les sources échouent pour un livre, ses genres actuels sont conservés.</div>
     </div>
     <div class="panel">
       <h3>2. Scan global des couvertures</h3>
@@ -299,7 +299,7 @@ let coverScanRunning=false,coverScanPaused=false,coverScanStopRequested=false,co
 let selectedGenreKeys=new Set(),genreFilterMode='or',genreScanRunning=false,genreScanPaused=false,genreScanStopRequested=false,genreScanStats={total:0,processed:0,updated:0,unchanged:0,errors:0};
 const GENRE_SCAN_SOURCE_STORAGE='reliure_genre_scan_sources';
 const DEFAULT_GENRE_SCAN_SOURCES={googleBooks:true,openLibrary:true,bnf:true};
-const GENRE_SCAN_CHECKPOINT_STORAGE='reliure_genre_scan_checkpoint_v2';
+const GENRE_SCAN_CHECKPOINT_STORAGE='reliure_genre_scan_checkpoint_v3';
 function genreScanQueueSignature(queue){
   let hash=2166136261;
   for(const book of queue){
@@ -311,11 +311,11 @@ function genreScanQueueSignature(queue){
 function getGenreScanCheckpoint(){
   try{
     const value=JSON.parse(localStorage.getItem(GENRE_SCAN_CHECKPOINT_STORAGE)||'null');
-    return value&&value.version===2?value:null;
+    return value&&value.version===3?value:null;
   }catch{return null;}
 }
 function clearGenreScanCheckpoint(){
-  try{localStorage.removeItem(GENRE_SCAN_CHECKPOINT_STORAGE);}catch{}
+  try{localStorage.removeItem(GENRE_SCAN_CHECKPOINT_STORAGE);localStorage.removeItem('reliure_genre_scan_checkpoint_v2');}catch{}
 }
 function renderGenreScanCheckpointStatus(){
   const info=document.getElementById('genre-scan-checkpoint-status');
@@ -957,36 +957,38 @@ function genreKey(value){
   return String(value||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLocaleLowerCase('fr-FR').replace(/&/g,' et ').replace(/[^a-z0-9]/g,'');
 }
 function mapGenreSubject(value){
-  const key=genreKey(value),labels=new Set();
-  if(!key)return [];
-  // Fusion volontaire : French literature/authors/language/French/France => Français.
-  if(/french|france|francais|francophone/.test(key))labels.add('Français');
-  if(/english|england|british|anglais/.test(key))labels.add('Anglais');
-  if(/spanish|spain|espagnol/.test(key))labels.add('Espagnol');
-  if(/german|germany|allemand/.test(key))labels.add('Allemand');
-  if(/italian|italy|italien/.test(key))labels.add('Italien');
-  if(/japanese|japan|japonais/.test(key))labels.add('Japonais');
-  if(/jeunesse|litteraturejeunesse|juvenile|children|childrens|youngadult|youngpeople|adolescent/.test(key))labels.add('Jeunesse');
-  if(/nonfiction|nonfictional/.test(key))labels.add('Non-fiction');
-  else if(/fiction|novel|novels|roman|shortstory|shortstories/.test(key))labels.add('Fiction');
-  if(/mystery|detective|crime|policier|polar/.test(key))labels.add('Policier');
-  if(/thriller|suspense/.test(key))labels.add('Thriller');
-  if(/sciencefiction|scifi/.test(key))labels.add('Science-fiction');
-  if(/fantasy/.test(key))labels.add('Fantasy');
-  if(/fantastique|supernatural/.test(key))labels.add('Fantastique');
-  if(/horror|horrorfiction|horreur/.test(key))labels.add('Horreur');
-  if(/romance|romanticfiction/.test(key))labels.add('Romance');
-  if(/historicalfiction|romanhistorique/.test(key))labels.add('Roman historique');
-  else if(/history|historical|histoire/.test(key))labels.add('Histoire');
-  if(/biography|autobiography|memoir|biographie/.test(key))labels.add('Biographie');
-  if(/philosophy|philosophie/.test(key))labels.add('Philosophie');
-  if(/psychology|psychologie/.test(key))labels.add('Psychologie');
-  if(/poetry|poem|poesie/.test(key))labels.add('Poésie');
-  if(/drama|theatre|theater/.test(key))labels.add('Théâtre');
-  if(/^(bd|comics)$/.test(key)||/comic|graphicnovel|bandedessinee|bdmanga/.test(key))labels.add('Bande dessinée');
-  if(/manga|anime/.test(key))labels.add('Manga');
-  const fictionLike=['fantasy','sciencefiction','scifi','romance','mystery','detective','crime','policier','polar','thriller','horror','historicalfiction','shortstory','shortstories'];
-  if(fictionLike.some(part=>key.includes(part)))labels.add('Fiction');
+  const subject=matchText(value);
+  if(!subject)return [];
+  const labels=new Set();
+  const has=(pattern)=>pattern.test(subject);
+  const nonFiction=has(/\bnon fiction(?:al)?\b/);
+  const historicalFiction=has(/\bhistorical fiction\b|\bhistorical novels?\b|\broman historique\b/);
+  const fictionLike=has(/\bfiction\b|\bnovels?\b|\bshort stor(?:y|ies)\b/);
+  const juvenile=has(/\bjuvenile (?:fiction|nonfiction|literature)\b|\bchildren(?: s)? (?:books|literature|fiction|nonfiction)\b|\byoung adult\b|\byoung people\b|\badolescent fiction\b|\blitterature jeunesse\b|\bjeunesse\b/);
+
+  if(juvenile)labels.add('Jeunesse');
+  if(nonFiction)labels.add('Non-fiction');
+  else if(fictionLike||historicalFiction)labels.add('Fiction');
+
+  if(has(/\bmystery\b|\bmysteries\b|\bdetective\b|\bpolicier\b|\bpolar\b|\bcrime fiction\b|\bcrime novels?\b|\bpolice procedural\b/))labels.add('Policier');
+  if(has(/\bthriller\b|\bsuspense\b/))labels.add('Thriller');
+  if(has(/\bscience fiction\b|\bsci fi\b/))labels.add('Science-fiction');
+  if(has(/\bfantasy\b/))labels.add('Fantasy');
+  if(has(/\bfantastique\b|\bsupernatural fiction\b|\bparanormal fiction\b/))labels.add('Fantastique');
+  if(has(/\bhorror\b|\bhorreur\b/))labels.add('Horreur');
+  if(has(/\bromance\b|\bromantic fiction\b/)&&!has(/\bromance languages?\b/))labels.add('Romance');
+  if(historicalFiction)labels.add('Roman historique');
+  else if(has(/\bhistory\b|\bhistoire\b/))labels.add('Histoire');
+  if(has(/\bbiograph(?:y|ies)\b|\bautobiograph(?:y|ies)\b|\bmemoirs?\b|\bbiographie\b/))labels.add('Biographie');
+  if(has(/\bphilosophy\b|\bphilosophie\b/))labels.add('Philosophie');
+  if(has(/\bpsychology\b|\bpsychologie\b/))labels.add('Psychologie');
+  if(has(/\bpoetry\b|\bpoems?\b|\bpoesie\b/))labels.add('Poésie');
+  if(has(/\btheatre\b|\btheater\b|\bstage plays?\b|\bplays\b/))labels.add('Théâtre');
+  if(has(/\bcomic books?\b|\bcomics\b|\bgraphic novels?\b|\bbande dessinee\b/))labels.add('Bande dessinée');
+  if(has(/\bmanga\b/))labels.add('Manga');
+
+  const subgenre=labels.has('Policier')||labels.has('Thriller')||labels.has('Science-fiction')||labels.has('Fantasy')||labels.has('Fantastique')||labels.has('Horreur')||labels.has('Romance')||labels.has('Roman historique');
+  if(subgenre&&!nonFiction)labels.add('Fiction');
   return GENRE_TAXONOMY.filter(item=>labels.has(item.label)).map(item=>item.label);
 }
 function mapGenreSubjects(values){
@@ -994,6 +996,26 @@ function mapGenreSubjects(values){
   (values||[]).forEach(value=>{
     const parts=Array.isArray(value)?value:[value];
     parts.forEach(item=>mapGenreSubject(item).forEach(label=>found.add(label)));
+  });
+  return GENRE_TAXONOMY.filter(item=>found.has(item.label)).map(item=>item.label);
+}
+function mapGenreLanguages(values){
+  const found=new Set();
+  const aliases=[
+    {label:'Français',keys:['fr','fre','fra','french','frenchlanguage','francais']},
+    {label:'Anglais',keys:['en','eng','english','englishlanguage','anglais']},
+    {label:'Espagnol',keys:['es','spa','spanish','spanishlanguage','espagnol']},
+    {label:'Allemand',keys:['de','ger','deu','german','germanlanguage','allemand']},
+    {label:'Italien',keys:['it','ita','italian','italianlanguage','italien']},
+    {label:'Japonais',keys:['ja','jpn','japanese','japaneselanguage','japonais']}
+  ];
+  (values||[]).forEach(value=>{
+    const parts=Array.isArray(value)?value:[value];
+    parts.forEach(item=>{
+      const raw=item&&typeof item==='object'?(item.code||item.key||item.name||item.value||''):item;
+      const key=matchText(raw).replace(/\s+/g,'');
+      aliases.forEach(alias=>{if(alias.keys.includes(key))found.add(alias.label);});
+    });
   });
   return GENRE_TAXONOMY.filter(item=>found.has(item.label)).map(item=>item.label);
 }
@@ -1017,53 +1039,104 @@ function initGenreSourceSettings(){
     field.checked=!!saved[key];field.addEventListener('change',saveGenreScanSources);
   });
 }
-function scoreGenreRecord(book,title,authors){
+function strongGenreRecordMatch(book,title,authors){
   const titleScore=matchSimilarity(book.title,title);
-  if(!txt(book.author))return titleScore;
-  const authorText=Array.isArray(authors)?authors.join(' '):String(authors||'');
-  return titleScore*0.68+matchSimilarity(book.author,authorText)*0.32;
+  if(titleScore<0.90)return false;
+  if(!txt(book.author))return titleScore>=0.97;
+  const names=Array.isArray(authors)?authors:String(authors||'').split(/[;,|]/);
+  return names.some(name=>matchSimilarity(book.author,name)>=0.85);
+}
+function isbn13To10(value){
+  const isbn=cleanIsbn(value);
+  if(!/^978\d{10}$/.test(isbn))return '';
+  const body=isbn.slice(3,12);
+  let sum=0;
+  for(let i=0;i<9;i++)sum+=Number(body[i])*(10-i);
+  const check=(11-sum%11)%11;
+  return body+(check===10?'X':String(check));
+}
+function genreIsbnVariants(value){
+  const isbn=cleanIsbn(value);
+  if(!isbnChecksumValid(isbn))return [];
+  if(/^\d{9}[\dX]$/.test(isbn))return [isbn,isbn10To13(isbn)].filter(Boolean);
+  if(/^978\d{10}$/.test(isbn))return [isbn,isbn13To10(isbn)].filter(Boolean);
+  return [isbn];
+}
+function hasMatchingGenreIsbn(candidateValues,book){
+  const expected=new Set([book?.isbn13,book?.isbn,book?.isbn10].flatMap(genreIsbnVariants));
+  if(!expected.size)return false;
+  const values=Array.isArray(candidateValues)?candidateValues:[candidateValues];
+  const found=values.flatMap(value=>{
+    const raw=String(value||'').toUpperCase();
+    const matches=raw.match(/(?:97[89][0-9\s-]{10,18}|[0-9][0-9\s-]{8,14}[0-9X])/g);
+    return (matches?.length?matches:[raw]).flatMap(genreIsbnVariants);
+  });
+  return found.some(value=>expected.has(value));
+}
+function genreBookHasIsbn(book){
+  return [book?.isbn13,book?.isbn,book?.isbn10].some(value=>genreIsbnVariants(value).length>0);
+}
+function bestGenreRecord(matches,book){
+  if(!matches.length)return {matched:false,exactIsbn:false,subjects:[],language:[]};
+  const mappedCount=record=>mapGenreSubjects(record.subjects||[]).length;
+  const exactWithTags=matches.filter(record=>record.exactIsbn&&mappedCount(record)>0);
+  const anyWithTags=matches.filter(record=>mappedCount(record)>0);
+  const pool=exactWithTags.length?exactWithTags:anyWithTags;
+  const ranked=[...(pool.length?pool:matches)].sort((a,b)=>
+    mappedCount(b)-mappedCount(a)||(b.subjects||[]).length-(a.subjects||[]).length
+  );
+  const best=ranked[0];
+  return {matched:true,exactIsbn:!!best.exactIsbn,subjects:Array.isArray(best.subjects)?best.subjects:[],language:best.language||[]};
 }
 async function searchGoogleBookGenreSubjects(book,scheduleRequest=null){
   if(!getGoogleBooksApiKey())throw new Error('clé API Google Books absente');
-  const isbn=getValidBookIsbn(book),query=isbn?'isbn:'+isbn:'intitle:"'+String(book.title||'').replace(/"/g,' ')+'"'+(book.author?' inauthor:"'+String(book.author).replace(/"/g,' ')+'"':'');
+  const isbn=getValidBookIsbn(book),hasIsbn=genreBookHasIsbn(book);
+  const query=isbn?'isbn:'+isbn:'intitle:"'+String(book.title||'').replace(/"/g,' ')+'"'+(book.author?' inauthor:"'+String(book.author).replace(/"/g,' ')+'"':'');
   const url='https://www.googleapis.com/books/v1/volumes?q='+encodeURIComponent(query)+'&maxResults=8&printType=books';
   const beforeAttempt=scheduleRequest?()=>scheduleRequest('googleBooks',()=>Promise.resolve()):null;
   let data=await fetchGoogleBooksJson(url,9000,beforeAttempt);
-  let matches=(data.items||[]).map(item=>{
-    const volume=item.volumeInfo||{};
-    return {score:isbn?1:scoreGenreRecord(book,volume.title,volume.authors||[]),subjects:volume.categories||[],language:volume.language||''};
-  }).filter(item=>item.score>=0.58).sort((a,b)=>b.score-a.score);
-  if(isbn&&(!matches.length||!matches[0].subjects.length)){
+  const makeMatches=(items,allowTitleMatch=false)=>(items||[]).map(item=>{
+    const volume=item.volumeInfo||{},exactIsbn=hasIsbn&&hasMatchingGenreIsbn((volume.industryIdentifiers||[]).map(entry=>entry.identifier),book);
+    const titleMatch=strongGenreRecordMatch(book,volume.title,volume.authors||[]);
+    const accepted=hasIsbn?(exactIsbn||(allowTitleMatch&&titleMatch)):titleMatch;
+    return accepted?{exactIsbn,subjects:volume.categories||[],language:volume.language||[]}:null;
+  }).filter(Boolean);
+  let matches=makeMatches(data.items,false);
+  if(hasIsbn&&!matches.some(record=>mapGenreSubjects(record.subjects).length)){
     const fallbackQuery='intitle:"'+String(book.title||'').replace(/"/g,' ')+'"'+(book.author?' inauthor:"'+String(book.author).replace(/"/g,' ')+'"':'');
     const fallbackUrl='https://www.googleapis.com/books/v1/volumes?q='+encodeURIComponent(fallbackQuery)+'&maxResults=8&printType=books';
     data=await fetchGoogleBooksJson(fallbackUrl,9000,beforeAttempt);
-    matches=(data.items||[]).map(item=>{const volume=item.volumeInfo||{};return {score:scoreGenreRecord(book,volume.title,volume.authors||[]),subjects:volume.categories||[],language:volume.language||''};}).filter(item=>item.score>=0.58).sort((a,b)=>b.score-a.score);
+    matches=matches.concat(makeMatches(data.items,true));
   }
-  if(!matches.length)return [];
-  const best=matches[0],subjects=best.subjects.slice();
-  if(String(best.language).toLowerCase().startsWith('fr'))subjects.push('French language');
-  return subjects;
+  const result=bestGenreRecord(matches,book);
+  if(result.exactIsbn||!hasIsbn)return result;
+  result.language=[];
+  return result;
 }
 async function searchOpenLibraryGenreSubjects(book,scheduleRequest=null){
-  const url=new URL('https://openlibrary.org/search.json'),isbn=getValidBookIsbn(book);
+  const url=new URL('https://openlibrary.org/search.json'),isbn=getValidBookIsbn(book),hasIsbn=genreBookHasIsbn(book);
   if(isbn)url.searchParams.set('isbn',isbn);
   else{url.searchParams.set('title',String(book.title||''));if(book.author)url.searchParams.set('author',String(book.author));}
   url.searchParams.set('fields','key,title,author_name,isbn,subject,language');url.searchParams.set('limit','8');
   const beforeAttempt=scheduleRequest?()=>scheduleRequest('openLibrary',()=>Promise.resolve()):null;
   let data=await fetchOpenLibraryJson(url.toString(),12000,beforeAttempt);
-  let matches=(data.docs||[]).map(doc=>{
-    const exact=isbn&&Array.isArray(doc.isbn)&&doc.isbn.some(value=>cleanIsbn(value)===cleanIsbn(isbn));
-    return {score:exact?1:scoreGenreRecord(book,doc.title,doc.author_name||[]),subjects:doc.subject||[],language:doc.language||[]};
-  }).filter(item=>item.score>=0.58).sort((a,b)=>b.score-a.score);
-  if(isbn&&(!matches.length||!matches[0].subjects.length)){
-    url.searchParams.delete('isbn');url.searchParams.set('title',String(book.title||''));if(book.author)url.searchParams.set('author',String(book.author));
+  const makeMatches=(docs,allowTitleMatch=false)=>(docs||[]).map(doc=>{
+    const exactIsbn=hasIsbn&&hasMatchingGenreIsbn(doc.isbn||[],book);
+    const titleMatch=strongGenreRecordMatch(book,doc.title,doc.author_name||[]);
+    const accepted=hasIsbn?(exactIsbn||(allowTitleMatch&&titleMatch)):titleMatch;
+    return accepted?{exactIsbn,subjects:doc.subject||[],language:doc.language||[]}:null;
+  }).filter(Boolean);
+  let matches=makeMatches(data.docs,false);
+  if(hasIsbn&&!matches.some(record=>mapGenreSubjects(record.subjects).length)){
+    url.searchParams.delete('isbn');url.searchParams.set('title',String(book.title||''));
+    if(book.author)url.searchParams.set('author',String(book.author));
     data=await fetchOpenLibraryJson(url.toString(),12000,beforeAttempt);
-    matches=(data.docs||[]).map(doc=>({score:scoreGenreRecord(book,doc.title,doc.author_name||[]),subjects:doc.subject||[],language:doc.language||[]})).filter(item=>item.score>=0.58).sort((a,b)=>b.score-a.score);
+    matches=matches.concat(makeMatches(data.docs,true));
   }
-  if(!matches.length)return [];
-  const best=matches[0],subjects=best.subjects.slice();
-  if((best.language||[]).some(language=>/^(fre|fr)$/i.test(String(language))))subjects.push('French language');
-  return subjects;
+  const result=bestGenreRecord(matches,book);
+  if(result.exactIsbn||!hasIsbn)return result;
+  result.language=[];
+  return result;
 }
 async function searchBnfGenreSubjects(book,scheduleRequest=null){
   const safe=value=>String(value||'').replace(/"/g,' ').replace(/\s+/g,' ').trim();
@@ -1074,13 +1147,17 @@ async function searchBnfGenreSubjects(book,scheduleRequest=null){
   const raw=await (scheduleRequest?scheduleRequest('bnf',request):request());
   const xml=new DOMParser().parseFromString(raw,'application/xml');
   if(xml.getElementsByTagName('parsererror').length)throw new Error('réponse XML illisible');
-  const records=Array.from(xml.getElementsByTagNameNS('*','record'));
-  const matches=records.map(record=>{
-    const titles=xmlValues(record,'title'),authors=xmlValues(record,'creator');
-    const score=book.author?scoreGenreRecord(book,titles[0]||'',authors):matchSimilarity(book.title,titles[0]||'');
-    return {score,subjects:xmlValues(record,'subject')};
-  }).filter(item=>item.score>=0.58).sort((a,b)=>b.score-a.score);
-  return matches.length?matches[0].subjects:[];
+  const hasIsbn=genreBookHasIsbn(book);
+  const matches=Array.from(xml.getElementsByTagNameNS('*','record')).map(record=>{
+    const titles=xmlValues(record,'title'),authors=xmlValues(record,'creator'),identifiers=xmlValues(record,'identifier');
+    const identifierContainsIsbn=identifiers.some(value=>/(?:97[89][0-9\s-]{10,18}|[0-9][0-9\s-]{8,14}[0-9X])/i.test(String(value||'')));
+    const exactIsbn=hasIsbn&&identifierContainsIsbn&&hasMatchingGenreIsbn(identifiers,book);
+    const isbnConflict=hasIsbn&&identifierContainsIsbn&&!exactIsbn;
+    const titleMatch=strongGenreRecordMatch(book,titles[0]||'',authors);
+    const accepted=exactIsbn||(!isbnConflict&&titleMatch);
+    return accepted?{exactIsbn,subjects:xmlValues(record,'subject'),language:xmlValues(record,'language')}:null;
+  }).filter(Boolean);
+  return bestGenreRecord(matches,book);
 }
 function renderGenreScanProgress(){
   const bar=document.getElementById('genre-scan-progress'),counts=document.getElementById('genre-scan-counts');
@@ -1136,7 +1213,7 @@ async function runGenreScan(){
     toast('Google Books sera ignoré : aucune clé API n’est enregistrée.');
   }
   if(!sources.googleBooks&&!sources.openLibrary&&!sources.bnf){toast('Aucune source accessible : configure la clé Google Books ou sélectionne Open Library / BnF.');return;}
-  if(!checkpoint)checkpoint={version:2,signature,total:queue.length,processedCount:0,stats:{processed:0,updated:0,unchanged:0,errors:0},pendingUpdates:[],sources};
+  if(!checkpoint)checkpoint={version:3,signature,total:queue.length,processedCount:0,stats:{processed:0,updated:0,unchanged:0,errors:0},pendingUpdates:[],sources};
   checkpoint.sources=sources;
   checkpoint.total=queue.length;
   checkpoint.signature=signature;
@@ -1206,15 +1283,33 @@ async function runGenreScan(){
     if(sources.openLibrary)tasks.push(['openLibrary','Open Library',()=>searchOpenLibraryGenreSubjects(book,scheduleRequest)]);
     if(sources.bnf)tasks.push(['bnf','BnF',()=>searchBnfGenreSubjects(book,scheduleRequest)]);
     const outcomes=await Promise.all(tasks.map(async task=>{
-      if(!genreScanSourceAvailability[task[0]])return {source:task[1],subjects:[],error:''};
-      try{return {source:task[1],subjects:await task[2](),error:''};}
-      catch(err){
+      if(!genreScanSourceAvailability[task[0]])return {source:task[1],matched:false,exactIsbn:false,subjects:[],language:[],success:false,error:''};
+      try{
+        const result=await task[2]();
+        return {source:task[1],...result,success:true,error:''};
+      }catch(err){
         const message=String(err?.message||err);
         if(/quota|HTTP (4\d\d|5\d\d)|Failed to fetch|NetworkError|load failed|connexion impossible|délai dépassé|CORS/i.test(message))genreScanSourceAvailability[task[0]]=false;
-        return {source:task[1],subjects:[],error:task[1]+' : '+message};
+        return {source:task[1],matched:false,exactIsbn:false,subjects:[],language:[],success:false,error:task[1]+' : '+message};
       }
     }));
-    return {subjects:outcomes.flatMap(item=>item.subjects),errors:outcomes.filter(item=>item.error).map(item=>item.error)};
+    const matched=outcomes.filter(item=>item.success&&item.matched);
+    const tagged=matched.map(item=>({...item,mapped:mapGenreSubjects(item.subjects||[])})).filter(item=>item.mapped.length);
+    const exactTagged=tagged.filter(item=>item.exactIsbn);
+    const subjectChoice=[...(exactTagged.length?exactTagged:tagged)].sort((a,b)=>
+      b.mapped.length-a.mapped.length||(b.subjects||[]).length-(a.subjects||[]).length
+    )[0]||matched.find(item=>item.exactIsbn)||matched[0]||null;
+    const hasIsbn=genreBookHasIsbn(book);
+    const languageChoice=matched.find(item=>item.exactIsbn&&item.language&&(!Array.isArray(item.language)||item.language.length))||
+      (!hasIsbn?matched.find(item=>item.language&&(!Array.isArray(item.language)||item.language.length)):null);
+    const languageValues=languageChoice?(Array.isArray(languageChoice.language)?languageChoice.language:[languageChoice.language]):[];
+    return {
+      subjects:subjectChoice?.subjects||[],
+      languages:languageValues,
+      successfulSources:outcomes.filter(item=>item.success).length,
+      matchedSources:matched.length,
+      errors:outcomes.filter(item=>item.error).map(item=>item.error)
+    };
   };
   const markProcessed=(index,result)=>{
     completedResults.set(index,result);
@@ -1235,8 +1330,9 @@ async function runGenreScan(){
     if(!txt(book.title)){
       metrics.errors++;
     }else{
-      const result=await lookup(book),discovered=mapGenreSubjects(result.subjects),existing=mapGenreSubjects(rawGenresForBook(book));
-      const finalGenres=discovered.length?discovered:existing,nextSource=finalGenres.join(', '),nextPrimary=finalGenres[0]||'';
+      const result=await lookup(book);
+      const finalGenres=result.successfulSources>0?[...new Set([...mapGenreSubjects(result.subjects),...mapGenreLanguages(result.languages)])]:rawGenresForBook(book);
+      const nextSource=finalGenres.join(', '),nextPrimary=finalGenres[0]||'';
       const changed=JSON.stringify(book.genres||[])!==JSON.stringify(finalGenres)||String(book.genre||'')!==nextPrimary||String(book.genreSource||'')!==nextSource;
       if(changed){book.genres=finalGenres;book.genre=nextPrimary;book.genreSource=nextSource;dirtyBooks.add(book.id);pending.push(book);metrics.updated++;}
       else metrics.unchanged++;
