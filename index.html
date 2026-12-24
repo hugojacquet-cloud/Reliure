@@ -81,7 +81,7 @@
 <body>
 <div class="app">
 <aside class="sidebar" id="sidebar">
-  <div class="brand"><div class="brand-mark">R</div><div><div class="brand-name">Reliure</div><div class="brand-sub">Bibliothèque personnelle</div><div class="brand-version">Version 1.4.4 · 24/12/2026</div></div></div>
+  <div class="brand"><div class="brand-mark">R</div><div><div class="brand-name">Reliure</div><div class="brand-sub">Bibliothèque personnelle</div><div class="brand-version">Version 1.4.5 · 24/12/2026</div></div></div>
   <div class="nav-label">Ma collection</div>
   <button class="nav-item active" data-page="library"><span class="nav-icon">▤</span> Tous les livres <span class="nav-count" id="side-total">0</span></button>
   <button class="nav-item" data-page="reading"><span class="nav-icon">◷</span> En cours de lecture <span class="nav-count" id="side-reading">0</span></button>
@@ -182,6 +182,14 @@
     <p class="maintenance-note">Les scores mesurent la similarité du titre et de l'auteur : ce ne sont pas des probabilités. Open Library est interrogé uniquement lorsque Google Books ne fournit pas de correspondance très forte, avec un délai entre les recherches. Garde Reliure ouverte pendant le traitement.</p>
   </div>
 
+  <div class="panel isbn-match-panel">
+    <h3>4. Classer les livres selon leur ISBN</h3>
+    <p class="subtitle">Classe automatiquement toute la bibliothèque : les livres avec un ISBN valide vont dans « Trié », ceux sans ISBN exploitable dans « À trier ». Les autres groupes personnels sont conservés.</p>
+    <div class="maintenance-summary" id="isbn-group-summary">Connecte-toi à Google Sheets pour compter les livres à classer.</div>
+    <div class="maintenance-actions"><button class="primary-btn" id="isbn-group-classify" disabled>Classer toute la bibliothèque</button></div>
+    <div class="maintenance-status" id="isbn-group-status">Le classement vérifie aussi la clé de contrôle de l’ISBN. Les numéros incomplets ou invalides seront placés dans « À trier ».</div>
+  </div>
+
   <div class="panel maintenance-save-panel"><div><strong>Enregistrements en attente</strong><div class="subtitle" id="maintenance-save-status">Aucune modification en attente.</div></div><button class="secondary-btn" id="maintenance-retry-save" hidden>Réessayer l’enregistrement</button></div>
 </section>
   <section class="page" id="page-empty"></section>
@@ -232,6 +240,7 @@ const oldMetaSchemas={};
 let selectionMode=false,selectedBookIds=new Set(),pendingGroupTarget='',addSelectionToNewGroup=false,barcodeStream=null,barcodeFrame=null,barcodeDetector=null,barcodeReader=null,barcodeControls=null,deferredInstallPrompt=null;
 let genreCleanupMap=new Map(),genreCleanupRaw=new Map(),genreCleanupPlan=null,coverScanRunning=false,coverScanPaused=false,coverScanStopRequested=false,coverScanStats={total:0,processed:0,found:0,missing:0,retry:0,errors:0};
 let isbnMatchRunning=false,isbnMatchPaused=false,isbnMatchStopRequested=false,isbnMatchStats={total:0,processed:0,proposed:0,high:0,missing:0,errors:0};
+let isbnGroupClassificationRunning=false;
 const DEFAULT_GROUPS=[{id:'g-tri',name:'À trier',icon:'⌕',color:'#b59a58',description:'Entrées de l’onglet « A TRIER » du classeur.'}];
 function setConnectionLabel(label,connected=false){const el=document.getElementById('connection-label'),btn=document.getElementById('connect-btn');if(el)el.textContent=label;if(btn)btn.textContent=connected?'Déconnexion':'Connexion Google';}
 function googleApi(path,options={}){if(!accessToken)throw new Error('Connexion Google requise.');return fetch('https://sheets.googleapis.com/v4/'+path,{...options,headers:{Authorization:'Bearer '+accessToken,'Content-Type':'application/json',...(options.headers||{})}}).then(async r=>{let data={};try{data=await r.json()}catch{}if(!r.ok){if(r.status===401){sessionStorage.removeItem('reliure_auth');accessToken=null;accessTokenExpiresAt=0;setConnectionLabel('Session Google expirée',false)}const msg=data?.error?.message||('Erreur Google Sheets ('+r.status+')');throw new Error(msg)}return data})}
@@ -940,10 +949,118 @@ async function persistMetadataBooksInBatches(targetBooks,statusElement,chunkSize
 }
 async function retryMaintenanceSave(){
   const pending=[...dirtyBooks].map(id=>books.find(b=>b.id===id)).filter(Boolean);
-  if(!pending.length){renderMaintenance();return;}
-  const status=document.getElementById('maintenance-save-status');status.textContent='Enregistrement de '+pending.length.toLocaleString('fr-FR')+' livres…';
-  try{await persistMetadataBooksInBatches(pending,status,40);status.textContent='Toutes les modifications en attente sont enregistrées.';toast('Enregistrement terminé.');renderMaintenance();}
-  catch(err){status.textContent='Échec : '+err.message;renderMaintenance();}
+  if(!pending.length&&!groupsDirty){renderMaintenance();return;}
+  const status=document.getElementById('maintenance-save-status');
+  if(status)status.textContent='Enregistrement des modifications en attente…';
+  try{
+    if(pending.length)await persistMetadataBooksInBatches(pending,status,100);
+    if(groupsDirty){
+      await upsertMeta('__groups',JSON.stringify(groups));
+      groupsDirty=false;
+    }
+    if(status)status.textContent='Toutes les modifications en attente sont enregistrées.';
+    toast('Enregistrement terminé.');
+    renderMaintenance();
+  }catch(err){
+    if(status)status.textContent='Échec : '+err.message;
+    renderMaintenance();
+  }
+}
+function normalizeGroupName(value){
+  return String(value||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
+}
+function renderIsbnGroupClassification(){
+  const summary=document.getElementById('isbn-group-summary');
+  const button=document.getElementById('isbn-group-classify');
+  if(!summary||!button)return;
+  if(!books.length){
+    summary.textContent='Connecte-toi à Google Sheets pour compter les livres à classer.';
+    button.disabled=true;
+    return;
+  }
+  const withIsbn=books.filter(bookHasValidIsbn).length;
+  const withoutIsbn=books.length-withIsbn;
+  const pending=books.filter(book=>{
+    const valid=bookHasValidIsbn(book);
+    const tri=groups.find(g=>normalizeGroupName(g.name)==='a trier');
+    const sorted=groups.find(g=>normalizeGroupName(g.name)==='trie');
+    const memberships=Array.isArray(book.groups)?book.groups:[];
+    return valid
+      ?(!sorted||!memberships.includes(sorted.id)||(tri&&memberships.includes(tri.id)))
+      :(!tri||!memberships.includes(tri.id)||(sorted&&memberships.includes(sorted.id)));
+  }).length;
+  summary.textContent=books.length.toLocaleString('fr-FR')+' livres · '+withIsbn.toLocaleString('fr-FR')+' avec ISBN valide · '+withoutIsbn.toLocaleString('fr-FR')+' sans ISBN valide · '+pending.toLocaleString('fr-FR')+' à reclasser.';
+  button.disabled=!accessToken||!metaSheetReady||isbnGroupClassificationRunning||coverScanRunning||isbnMatchRunning;
+  button.textContent=isbnGroupClassificationRunning?'Classement en cours…':'Classer toute la bibliothèque';
+}
+async function classifyBooksByIsbn(){
+  if(isbnGroupClassificationRunning)return;
+  if(!accessToken||!metaSheetReady||!books.length){
+    toast('Connecte-toi à Google Sheets avant de classer les livres.');
+    return;
+  }
+  if(coverScanRunning||isbnMatchRunning){
+    toast('Attends la fin du scan ou de la recherche ISBN avant de lancer le classement.');
+    return;
+  }
+  let triGroup=groups.find(group=>normalizeGroupName(group.name)==='a trier');
+  let sortedGroup=groups.find(group=>normalizeGroupName(group.name)==='trie');
+  const createUniqueId=base=>{
+    let id=base,index=2;
+    while(groups.some(group=>group.id===id))id=base+'-'+index++;
+    return id;
+  };
+  let groupsChanged=false;
+  if(!triGroup){
+    triGroup={id:createUniqueId('g-a-trier'),name:'À trier',icon:'⌕',color:'#b59a58',description:'Livres sans ISBN valide.'};
+    groups.push(triGroup);groupsChanged=true;
+  }
+  if(!sortedGroup){
+    sortedGroup={id:createUniqueId('g-trie'),name:'Trié',icon:'✓',color:'#365e4b',description:'Livres avec ISBN valide.'};
+    groups.push(sortedGroup);groupsChanged=true;
+  }
+  const withIsbn=books.filter(bookHasValidIsbn).length;
+  const withoutIsbn=books.length-withIsbn;
+  const status=document.getElementById('isbn-group-status');
+  if(!confirm('Classer les '+books.length.toLocaleString('fr-FR')+' livres ?\n\n'+withIsbn.toLocaleString('fr-FR')+' avec ISBN valide → « Trié »\n'+withoutIsbn.toLocaleString('fr-FR')+' sans ISBN valide → « À trier »\n\nLes autres groupes personnels seront conservés.'))return;
+
+  isbnGroupClassificationRunning=true;
+  if(groupsChanged)groupsDirty=true;
+  const changed=[];
+  try{
+    if(status)status.textContent='Préparation du classement des '+books.length.toLocaleString('fr-FR')+' livres…';
+    books.forEach(book=>{
+      const valid=bookHasValidIsbn(book);
+      const current=Array.isArray(book.groups)?book.groups.slice():[];
+      const next=current.filter(id=>id!==triGroup.id&&id!==sortedGroup.id);
+      next.push(valid?sortedGroup.id:triGroup.id);
+      const same=current.length===next.length&&current.every((id,index)=>id===next[index]);
+      if(!same){
+        book.groups=next;
+        dirtyBooks.add(book.id);
+        changed.push(book);
+      }
+    });
+    if(changed.length){
+      if(status)status.textContent='Enregistrement du classement : '+changed.length.toLocaleString('fr-FR')+' livre(s) à mettre à jour…';
+      await persistMetadataBooksInBatches(changed,status,100);
+    }
+    if(groupsDirty){
+      await upsertMeta('__groups',JSON.stringify(groups));
+      groupsDirty=false;
+    }
+    if(status)status.textContent='Classement terminé : '+withIsbn.toLocaleString('fr-FR')+' livres dans « Trié » et '+withoutIsbn.toLocaleString('fr-FR')+' dans « À trier ». Les autres groupes ont été conservés.';
+    toast('Classement ISBN enregistré dans Google Sheets.');
+  }catch(err){
+    changed.forEach(book=>dirtyBooks.add(book.id));
+    if(groupsChanged)groupsDirty=true;
+    if(status)status.textContent='Classement partiellement enregistré : '+err.message+'. Les modifications restantes sont conservées dans « Enregistrements en attente ».';
+    toast('Enregistrement incomplet : '+err.message);
+  }finally{
+    isbnGroupClassificationRunning=false;
+    renderIsbnGroupClassification();
+    renderSidebarGroups();renderBooks();renderGroups();renderMaintenance();
+  }
 }
 function getValidBookIsbn(book){
   const values=[book?.isbn13,book?.isbn,book?.isbn10].map(cleanIsbn);
@@ -1069,7 +1186,7 @@ function renderMaintenance(){
   if(analyze)analyze.disabled=!connected||coverScanRunning;
   if(start&&!coverScanRunning)start.disabled=!connected;
   const isbnStart=document.getElementById('isbn-match-start');if(isbnStart&&!isbnMatchRunning)isbnStart.disabled=!connected;
-  renderGenreCleanup();renderCoverScanProgress();renderIsbnMatchProgress();renderIsbnMatchSummary();renderIsbnMatchResults();
+  renderGenreCleanup();renderCoverScanProgress();renderIsbnMatchProgress();renderIsbnMatchSummary();renderIsbnMatchResults();renderIsbnGroupClassification();
 }
 async function fetchJsonWithTimeout(url,timeoutMs=7000){
   const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),timeoutMs);
@@ -1771,6 +1888,7 @@ document.getElementById('cover-scan-pause').onclick=()=>{if(coverScanRunning){co
 document.getElementById('cover-scan-stop').onclick=()=>{if(coverScanRunning){coverScanStopRequested=true;coverScanPaused=false;document.getElementById('cover-scan-status').textContent='Arrêt demandé. Enregistrement du livre en cours…';}};
 document.getElementById('cover-scan-retry').onchange=renderMaintenance;
 document.getElementById('isbn-match-start').onclick=runIsbnMatchScan;
+document.getElementById('isbn-group-classify').onclick=classifyBooksByIsbn;
 document.getElementById('isbn-match-pause').onclick=()=>{if(isbnMatchRunning){isbnMatchPaused=!isbnMatchPaused;renderIsbnMatchProgress();}};
 document.getElementById('isbn-match-stop').onclick=()=>{if(isbnMatchRunning){isbnMatchStopRequested=true;isbnMatchPaused=false;document.getElementById('isbn-match-status').textContent='Arrêt demandé. Enregistrement du livre en cours…';}};
 document.getElementById('isbn-match-retry').onchange=renderIsbnMatchSummary;
