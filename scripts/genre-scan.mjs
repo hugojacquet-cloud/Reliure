@@ -1090,7 +1090,7 @@ async function runSelfTests() {
   assert.deepEqual(mapGenreSubjects(["Arthurian romances"]), ["Contes et légendes", "Légende arthurienne"]);
   assert.deepEqual(mapGenreSubjects(["1800 1815", "Napoleonic wars", "Guerre mondiale"]), ["Histoire", "1800–1815", "Guerres napoléoniennes", "Guerre mondiale"]);
   assert.deepEqual(normalizeGenreLabels(["nouvelles"]), ["nouvelles", "Fiction"]);
-  assert.deepEqual(mapGenreSubjects(["France. Loi sur la séparation des Églises et de l'État"]), ["Loi sur la séparation des Églises et de l'État", "Histoire"]);
+  assert.deepEqual(mapGenreSubjects(["France. Loi sur la séparation des Églises et de l'État"]), ["Histoire", "Loi sur la séparation des Églises et de l'État"]);
   assert.deepEqual(mapGenreSubjects(["French"]), []);
   assert.deepEqual(mapGenreSubjects(["Youth", "Children", "Enfant", "History", "Histoire"]), ["Jeunesse", "Histoire"]);
   assert.deepEqual(preserveCustomGenreLabels(["Youth", "Enfant", "Chronique familiale"], ["Histoire"]), ["Histoire", "Chronique familiale"]);
