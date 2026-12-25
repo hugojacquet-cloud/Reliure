@@ -8,7 +8,7 @@ const META_SHEET = process.env.META_SHEET || "Reliure - Données";
 const CHECKPOINT_KEY = "__genre_scan_checkpoint_v4";
 const GOOGLE_API = "https://sheets.googleapis.com/v4";
 const GOOGLE_BOOKS_API_KEYS = [...new Set([
-  ...(process.env.GOOGLE_BOOKS_API_KEYS || "").split(/[\\s,;]+/),
+  ...(process.env.GOOGLE_BOOKS_API_KEYS || "").split(/[\s,;]+/),
   process.env.GOOGLE_BOOKS_API_KEY || ""
 ].map(value => value.trim()).filter(Boolean))];
 const OPENLIBRARY_CONTACT_EMAIL = process.env.OPENLIBRARY_CONTACT_EMAIL || "";
