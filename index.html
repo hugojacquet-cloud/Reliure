@@ -1333,6 +1333,8 @@ async function saveGenreManager(event){
     activeGenreLabels=nextLabels;
     activeGenreParents=nextParents;
     genreAliasOverrides=nextAliases;
+    genreTaxonomyNeedsSync=true;
+    genreTaxonomyPreviousParents={...oldParents};
     const writeBooks=[];
     const appendBooks=[];
     for(const snapshot of snapshots){
