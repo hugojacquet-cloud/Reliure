@@ -395,6 +395,8 @@ Object.entries(GENRE_CANONICAL_ALIASES).forEach(([canonical, aliases]) => {
   [canonical, ...aliases].forEach(value => GENRE_ALIAS_LOOKUP.set(matchText(value).replace(/\s+/g, ""), canonical));
 });
 
+GENRE_ALIAS_LOOKUP.set(matchText("France. Loi sur la séparation des Églises et de l'État").replace(/\s+/g, ""), "Loi sur la séparation des Églises et de l'État");
+
 function canonicalGenreLabel(value) {
   const label = text(value).replace(/\s+/g, " ");
   const key = matchText(label).replace(/\s+/g, "");
