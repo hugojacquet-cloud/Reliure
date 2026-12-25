@@ -556,7 +556,7 @@ function mapSourceRows(rows,sheetName){
     const author=txt(r[18])||txt(r[4])||sourceAuthor,title=txt(r[17])||txt(r[5])||sourceTitle;
     if(!author&&!title)return null;
     const genreSource=txt(r[22])||txt(r[7]),rawGenreParts=genreSource.split(/[,;]/).map(x=>x.trim()).filter(Boolean);
-    const genre=canonicalGenreLabel(txt(r[20])||txt(r[3])||rawGenreParts[0]||'');
+    const genre=txt(r[20])||txt(r[3])||rawGenreParts[0]||'';
     const genreParts=normalizeGenreLabels([genre,...rawGenreParts]);
     const isbn=txt(r[23])||txt(r[8])||txt(r[25])||txt(r[24]);
     const isbn10=txt(r[24])||(isbn.length===10?isbn:'');
