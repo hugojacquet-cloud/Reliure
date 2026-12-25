@@ -1256,6 +1256,15 @@ function mapGenreLanguages(values){
   });
   return GENRE_TAXONOMY.filter(item=>found.has(item.label)).map(item=>item.label);
 }
+function preserveCustomGenreLabels(existing,generated){
+  const known=new Set(GENRE_TAXONOMY.map(item=>genreKey(item.label)));
+  const result=normalizeGenreLabels(generated),seen=new Set(result.map(genreKey));
+  normalizeGenreLabels(existing).forEach(label=>{
+    const key=genreKey(label);
+    if(key&&!known.has(key)&&!seen.has(key)){result.push(label);seen.add(key);}
+  });
+  return result;
+}
 function rawGenresForBook(book){
   const values=Array.isArray(book.genres)&&book.genres.length?book.genres.slice():String(book.genreSource||'').split(/[,;]/);
   if(book.genre)values.unshift(book.genre);
@@ -1625,7 +1634,7 @@ async function runGenreScan(){
       metrics.errors++;
     }else{
       const result=await lookup(book);
-      const finalGenres=result.successfulSources>0?[...new Set([...mapGenreSubjects(result.subjects),...mapGenreLanguages(result.languages)])]:rawGenresForBook(book);
+      const finalGenres=result.successfulSources>0?preserveCustomGenreLabels(bookGenreValues(book),[...new Set([...mapGenreSubjects(result.subjects),...mapGenreLanguages(result.languages)])]):rawGenresForBook(book);
       const nextSource=finalGenres.join(', '),nextPrimary=finalGenres[0]||'';
       const changed=JSON.stringify(book.genres||[])!==JSON.stringify(finalGenres)||String(book.genre||'')!==nextPrimary||String(book.genreSource||'')!==nextSource;
       if(changed){book.genres=finalGenres;book.genre=nextPrimary;book.genreSource=nextSource;dirtyBooks.add(book.id);pending.push(book);metrics.updated++;}
