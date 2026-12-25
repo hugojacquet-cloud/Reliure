@@ -919,7 +919,7 @@ function sanitizeError(error) {
 
 function sourceRowToBook(row, sheetName, index) {
   const r = [...row];
-  while (r.length < 41) r.push("");
+  while (r.length < 42) r.push("");
   const rowNumber = index + 2;
   const sourceAuthor = text(r[0]);
   const sourceTitle = text(r[1]);
@@ -946,7 +946,8 @@ function sourceRowToBook(row, sheetName, index) {
     year: text(r[21]) || text(r[6]),
     isbn,
     isbn10: text(r[24]) || (isbn.length === 10 ? isbn : ""),
-    isbn13: text(r[25]) || (isbn.length === 13 ? isbn : "")
+    isbn13: text(r[25]) || (isbn.length === 13 ? isbn : ""),
+    genreScanDone: text(r[41]).toUpperCase() === "TRUE" || text(r[41]) === "1"
   };
 }
 
@@ -1035,7 +1036,7 @@ async function writeCheckpoint(metaRow, checkpoint, metaRows, status = "running"
   await writeSheetBatch(writes);
 }
 
-function bookValueUpdates(book, genres) {
+function bookValueUpdates(book, genres, markScanned = false) {
   const primary = genres[0] || "";
   const genreSource = genres.join(", ");
   const updates = [];
@@ -1048,13 +1049,48 @@ function bookValueUpdates(book, genres) {
     updates.push({ range: "'" + book.sourceSheet + "'!U" + book.rowNumber, values: [[primary]] });
     updates.push({ range: "'" + book.sourceSheet + "'!W" + book.rowNumber, values: [[genreSource]] });
   }
+  if (markScanned) updates.push({ range: "'" + book.sourceSheet + "'!AP" + book.rowNumber, values: [["TRUE"]] });
   return updates;
 }
 
+async function ensureGenreScanMarkerColumns() {
+  const info = await googleRequest("GET", "/spreadsheets/" + SPREADSHEET_ID + "?fields=sheets.properties(sheetId,title,gridProperties.columnCount)");
+  const properties = Object.fromEntries((info.sheets || []).map(item => [item.properties?.title, item.properties || {}]));
+  const names = ["Bibliothèque", "A TRIER"];
+  const columnRequests = [];
+  for (const name of names) {
+    const sheet = properties[name];
+    if (sheet?.sheetId === undefined) throw new Error("Onglet « " + name + " » introuvable pour installer le marqueur de scan des genres.");
+    if ((Number(sheet.gridProperties?.columnCount) || 0) < 42) {
+      columnRequests.push({updateSheetProperties:{properties:{sheetId:sheet.sheetId,gridProperties:{columnCount:42}},fields:"gridProperties.columnCount"}});
+    }
+  }
+  if (columnRequests.length) await googleRequest("POST", "/spreadsheets/" + SPREADSHEET_ID + ":batchUpdate", {requests:columnRequests});
+  const hideRequests = [];
+  for (const name of names) {
+    const sheet = properties[name];
+    const headerRows = await readSheetRange(name, "AP1:AP2");
+    const header = text(headerRows[0]?.[0]);
+    if (header && header !== "Scan genres effectué") {
+      throw new Error("La colonne AP de « " + name + " » est déjà utilisée par « " + header + " ». Aucun marqueur n’a été écrit.");
+    }
+    if (!header) {
+      const existing = await readSheetRange(name, "AP2:AP");
+      if (existing.some(row => row.some(value => text(value)))) {
+        throw new Error("La colonne AP de « " + name + " » contient déjà des données sans en-tête. Aucun marqueur n’a été écrit.");
+      }
+      await writeSingleRange(name, "AP1", [["Scan genres effectué"]]);
+    }
+    hideRequests.push({updateDimensionProperties:{range:{sheetId:sheet.sheetId,dimension:"COLUMNS",startIndex:41,endIndex:42},properties:{hiddenByUser:true},fields:"hiddenByUser"}});
+  }
+  await googleRequest("POST", "/spreadsheets/" + SPREADSHEET_ID + ":batchUpdate", {requests:hideRequests});
+}
+
 async function readCatalogue() {
+  await ensureGenreScanMarkerColumns();
   const [mainRows, triRows, metaRows] = await Promise.all([
-    readSheetRange("Bibliothèque", "A2:AO"),
-    readSheetRange("A TRIER", "A2:AO"),
+    readSheetRange("Bibliothèque", "A2:AP"),
+    readSheetRange("A TRIER", "A2:AP"),
     readSheetRange(META_SHEET, "A1:B")
   ]);
   if (!metaRows.length || text(metaRows[0][0]) !== "Clé") {
@@ -1100,6 +1136,12 @@ async function runSelfTests() {
   assert.deepEqual(aliasBook.genres, ["Jeunesse"]);
   assert.equal(aliasBook.genre, "Youth");
   assert.deepEqual(bookValueUpdates(aliasBook, aliasBook.genres).map(item => item.range), ["'Bibliothèque'!D2", "'Bibliothèque'!U2", "'Bibliothèque'!W2"]);
+  assert.equal(aliasBook.genreScanDone,false);
+  const markerRow = Array(42).fill("");
+  markerRow[0]="Auteur";markerRow[1]="Titre";markerRow[16]="marker-test-id";markerRow[41]="TRUE";
+  const markedBook=sourceRowToBook(markerRow,"Bibliothèque",1);
+  assert.equal(markedBook.genreScanDone,true);
+  assert.deepEqual(bookValueUpdates(markedBook,markedBook.genres,true).map(item=>item.range),["'Bibliothèque'!AP3"]);
   assert.deepEqual(mapGenreSubjects(["English literature", "Japanese language"]), []);
   assert.deepEqual(mapGenreLanguages(["eng", "jpn"]), ["Anglais", "Japonais"]);
   assert.deepEqual(preserveCustomGenreLabels(["Fantasy", "Chronique familiale", "Anglais"], ["Policier"]), ["Policier", "Chronique familiale"]);
@@ -1144,8 +1186,9 @@ async function main() {
   if (DRY_RUN) log("Mode simulation : aucune écriture Google Sheets ne sera effectuée.");
 
   const startedAt = Date.now();
-  const { books, metaRows } = await readCatalogue();
-  if (!books.length) throw new Error("Aucun livre trouvé dans les deux onglets.");
+  const { books: allBooks, metaRows } = await readCatalogue();
+  if (!allBooks.length) throw new Error("Aucun livre trouvé dans les deux onglets.");
+  const allBooksById = new Map(allBooks.map(book => [String(book.id), book]));
   let previous = null;
   const storedRow = metaRows.find(row => text(row[0]) === CHECKPOINT_KEY);
   if (storedRow?.[1]) {
@@ -1161,49 +1204,55 @@ async function main() {
     } catch { /* Point illisible : démarrer sans lui. */ }
   }
 
-  const queue = queueInStableOrder(books, previous);
-  const queueIds = queue.ids;
-  const queueById = queue.byId;
   const sources = {
     googleBooks: GOOGLE_BOOKS_API_KEYS.length > 0,
     openLibrary: INCLUDE_OPEN_LIBRARY,
     bnf: true
   };
-  const checkpoint = makeCheckpoint(queueIds, sources, previous);
-  const metaRow = getMetaRow(metaRows);
-  let processedSet = new Set(checkpoint.processedIds.filter(id => queueById.has(id)));
-  checkpoint.processedIds = queueIds.filter(id => processedSet.has(id));
-  checkpoint.failedIds = checkpoint.failedIds.filter(id => processedSet.has(id));
-  checkpoint.queueIds = queueIds;
-
-  if (!DRY_RUN && checkpoint.pendingUpdates.length) {
+  if (!DRY_RUN && previous?.pendingUpdates?.length) {
     log("Application des modifications laissées en attente par le scan navigateur.");
     const pendingRanges = [];
-    for (const item of checkpoint.pendingUpdates) {
-      const book = queueById.get(String(item.id));
+    for (const item of previous.pendingUpdates) {
+      const book = allBooksById.get(String(item.id));
       if (!book) continue;
       const genres = Array.isArray(item.genres) ? item.genres : [];
-      pendingRanges.push(...bookValueUpdates(book, genres));
+      const markScanned = item.genreScanDone === true;
+      pendingRanges.push(...bookValueUpdates(book, genres, markScanned));
+      book.genre = genres[0] || "";
+      book.genres = genres;
+      book.genreSource = genres.join(", ");
+      book.genreScanDone = markScanned;
     }
     if (pendingRanges.length) await writeSheetBatch(pendingRanges);
-    checkpoint.pendingUpdates = [];
-    await writeCheckpoint(metaRow, checkpoint, metaRows, "running");
   }
 
+  const eligibleBooks = allBooks.filter(book => !book.genreScanDone);
+  if (!eligibleBooks.length) {
+    const message = "Aucun livre sans marqueur : les " + allBooks.length + " livres sont déjà marqués comme scannés.";
+    log(message);
+    await appendSummary("# Scan des genres Reliure\n\n" + message);
+    return;
+  }
+  const queue = queueInStableOrder(eligibleBooks, null);
+  const queueIds = queue.ids;
+  const queueById = queue.byId;
+  const checkpoint = makeCheckpoint(queueIds, sources, null);
+  const metaRow = getMetaRow(metaRows);
+  let processedSet = new Set();
+
   if (START_POSITION > 0) {
-    if (START_POSITION > queueIds.length + 1) throw new Error("START_POSITION dépasse le catalogue (" + (queueIds.length + 1) + " maximum).");
-    processedSet = new Set(queueIds.slice(0, START_POSITION - 1));
-    checkpoint.processedIds = queueIds.slice(0, START_POSITION - 1);
+    if (START_POSITION > queueIds.length + 1) throw new Error("START_POSITION dépasse la liste des livres sans marqueur (" + (queueIds.length + 1) + " maximum).");
+    const skippedIds = queueIds.slice(0, START_POSITION - 1);
+    const skipped = skippedIds.map(id => queueById.get(id)).filter(Boolean);
+    if (!DRY_RUN && skipped.length) {
+      await writeSheetBatch(skipped.map(book => ({range:"'" + book.sourceSheet + "'!AP" + book.rowNumber,values:[["TRUE"]]})));
+      skipped.forEach(book => { book.genreScanDone = true; });
+    }
+    processedSet = new Set(skippedIds);
+    checkpoint.processedIds = skippedIds;
     checkpoint.failedIds = [];
     checkpoint.stats = { processed: processedSet.size, updated: 0, unchanged: 0, errors: 0, notFound: 0 };
-    log("Position manuelle : reprise au livre n° " + START_POSITION + ". Les livres précédents sont considérés comme traités.");
-  } else if (process.env.RETRY_ERRORS === "true" && checkpoint.failedIds.length) {
-    const retry = new Set(checkpoint.failedIds);
-    processedSet = new Set([...processedSet].filter(id => !retry.has(id)));
-    checkpoint.processedIds = queueIds.filter(id => processedSet.has(id));
-    checkpoint.failedIds = [];
-    checkpoint.stats = { ...(checkpoint.stats || {}), processed: processedSet.size };
-    log("Relance ciblée des livres en erreur : " + retry.size + ".");
+    log("Position manuelle : reprise au livre n° " + START_POSITION + ". Les livres précédents sont marqués comme déjà traités.");
   }
 
   const pendingIds = queueIds.filter(id => !processedSet.has(id));
@@ -1296,7 +1345,9 @@ async function main() {
       itemError = sanitizeError(error);
     }
 
-    const updates = DRY_RUN ? [] : bookValueUpdates(book, newGenres);
+    const markScanned = !failed && itemError === "";
+    const updates = DRY_RUN ? [] : bookValueUpdates(book, newGenres, markScanned);
+    if (markScanned) book.genreScanDone = true;
     if (JSON.stringify(book.genres || []) !== JSON.stringify(newGenres) ||
         String(book.genre || "") !== (newGenres[0] || "") ||
         String(book.genreSource || "") !== newGenres.join(", ")) {
