@@ -338,6 +338,16 @@ function writeGenreCheckpointLocal(checkpoint,bumpRevision=true){
   catch(err){throw new Error('Impossible d’enregistrer le point de reprise local : '+(err?.message||err));}
 }
 const GENRE_CHECKPOINT_CHUNK_SIZE=40000;
+function splitGenreCheckpointPayload(value){
+  const chunks=[];
+  for(let offset=0;offset<value.length;){
+    let end=Math.min(offset+GENRE_CHECKPOINT_CHUNK_SIZE,value.length);
+    const lastCode=value.charCodeAt(end-1);
+    if(end<value.length&&lastCode>=0xD800&&lastCode<=0xDBFF)end--;
+    chunks.push(value.slice(offset,end));offset=end;
+  }
+  return chunks.length?chunks:[''];
+}
 function genreCheckpointPartKey(index){return GENRE_SCAN_CLOUD_CHECKPOINT_KEY+'_part_'+index;}
 function getCloudGenreCheckpointRaw(){
   let raw=String(metaCache?.[GENRE_SCAN_CLOUD_CHECKPOINT_KEY]||'');
@@ -350,9 +360,7 @@ function getCloudGenreCheckpointRaw(){
   return raw;
 }
 async function upsertGenreCheckpointCloud(value){
-  const chunks=[];
-  for(let offset=0;offset<value.length;offset+=GENRE_CHECKPOINT_CHUNK_SIZE)chunks.push(value.slice(offset,offset+GENRE_CHECKPOINT_CHUNK_SIZE));
-  if(!chunks.length)chunks.push('');
+  const chunks=splitGenreCheckpointPayload(value);
   for(let index=0;index<chunks.length;index++){
     const key=index===0?GENRE_SCAN_CLOUD_CHECKPOINT_KEY:genreCheckpointPartKey(index);
     await upsertMeta(key,chunks[index]);
