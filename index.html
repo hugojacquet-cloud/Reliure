@@ -1243,7 +1243,7 @@ function renderBookGenreChecks(selected=[]){
 function currentGenreManagerRows(){
   return [...document.querySelectorAll('#genre-manager-rows .genre-manager-row')].map(row=>({
     original:row.dataset.original||'',
-    label:row.querySelector('[data-genre-manager-label]')?.value.trim()||'',
+    label:row.querySelector('[data-genre-manager-label]')?.value.trim().replace(/\s+/g,' ')||'',
     parent:row.querySelector('[data-genre-manager-parent]')?.value||''
   }));
 }
@@ -1294,7 +1294,7 @@ async function saveGenreManager(event){
   const duplicate=new Set();
   for(const row of rows){const key=genreKey(row.label);if(duplicate.has(key)){status.className='genre-manager-status error';status.textContent='Deux libellés sont identiques : '+row.label;return;}duplicate.add(key);}
   const renameMap=new Map();
-  rows.forEach(row=>{if(row.original&&genreKey(row.original)!==genreKey(row.label))renameMap.set(genreKey(row.original),row.label);});
+  rows.forEach(row=>{if(row.original&&row.original!==row.label)renameMap.set(genreKey(row.original),row.label);});
   const resolveName=value=>renameMap.get(genreKey(value))||value;
   const nextLabels=rows.map(row=>row.label);
   const nextParents={};
@@ -1310,7 +1310,7 @@ async function saveGenreManager(event){
   const oldParents=genreTaxonomyNeedsSync?{...genreTaxonomyPreviousParents}:{...activeGenreParents};
   const nextAliases={...genreAliasOverrides};
   rows.forEach(row=>{
-    if(!row.original||genreKey(row.original)===genreKey(row.label))return;
+    if(!row.original||row.original===row.label)return;
     const oldKey=genreKey(row.original);
     nextAliases[oldKey]=row.label;
     for(const [aliasKey,canonical] of GENRE_ALIAS_LOOKUP.entries()){
