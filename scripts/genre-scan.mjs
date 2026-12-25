@@ -6,6 +6,8 @@ import assert from "node:assert/strict";
 const SPREADSHEET_ID = process.env.SPREADSHEET_ID || "1UP7IRpCP5YMMM1rmhXBl25dFwCPftAE3LOm6fXnWH0Q";
 const META_SHEET = process.env.META_SHEET || "Reliure - Données";
 const CHECKPOINT_KEY = "__genre_scan_checkpoint_v4";
+const CHECKPOINT_CHUNK_SIZE = 40000;
+const CHECKPOINT_PART_PREFIX = CHECKPOINT_KEY + "_part_";
 const GOOGLE_API = "https://sheets.googleapis.com/v4";
 const GOOGLE_BOOKS_API_KEYS = [...new Set([
   ...(process.env.GOOGLE_BOOKS_API_KEYS || "").split(/[\s,;]+/),
@@ -310,7 +312,15 @@ async function fetchExternal(url, label, headers = {}) {
       throw lastError;
     }
     if (response.ok) return response;
-    lastError = Object.assign(new Error(label + " : HTTP " + response.status), { status: response.status });
+    let detail = "", apiReason = "";
+    try {
+      const payload = JSON.parse(await response.text());
+      const apiError = payload?.error || {};
+      const reasons = Array.isArray(apiError.errors) ? [...new Set(apiError.errors.map(item=>String(item?.reason||"")).filter(Boolean))] : [];
+      apiReason = reasons.join(", ");
+      detail = [apiReason, apiError.message || ""].filter(Boolean).join(" — ");
+    } catch { /* Certains services renvoient un corps non JSON. */ }
+    lastError = Object.assign(new Error(label + " : HTTP " + response.status + (detail ? " — " + detail : "")), {status:response.status,apiReason});
     if ([429, 500, 502, 503, 504].includes(response.status) && attempt < 3) {
       const retryAfter = Number(response.headers.get("retry-after")) * 1000;
       await sleep(retryAfter > 0 ? Math.min(retryAfter, 60000) : 1000 * (2 ** attempt));
@@ -334,7 +344,7 @@ async function fetchGoogleBooksRequest(query, makeUrl) {
       lastError = error;
       const status = Number(error?.status || 0);
       if (![403, 429].includes(status) || offset === GOOGLE_BOOKS_API_KEYS.length - 1) throw error;
-      log("Google Books : quota ou limite atteint pour une clé ; essai de la suivante.");
+      log("Google Books : clé refusée (HTTP " + status + (error?.apiReason ? " ; " + error.apiReason : "") + (error?.message ? " ; " + sanitizeError(error) : "") + ") ; essai de la suivante.");
     }
   }
   throw lastError || new Error("Google Books : échec de toutes les clés API.");
@@ -580,7 +590,7 @@ function getMetaRow(metaRows) {
   return index >= 0 ? index + 1 : metaRows.length + 1;
 }
 
-async function writeCheckpoint(metaRow, checkpoint, status = "running") {
+async function writeCheckpoint(metaRow, checkpoint, metaRows, status = "running") {
   checkpoint.version = 4;
   checkpoint.execution = "github";
   checkpoint.status = status;
@@ -590,7 +600,28 @@ async function writeCheckpoint(metaRow, checkpoint, status = "running") {
   checkpoint.total = checkpoint.queueIds.length;
   checkpoint.revision = (Number(checkpoint.revision) || 0) + 1;
   checkpoint.updatedAt = new Date().toISOString();
-  await writeSingleRange(META_SHEET, "A" + metaRow + ":B" + metaRow, [[CHECKPOINT_KEY, JSON.stringify(checkpoint)]]);
+  const serialized = JSON.stringify(checkpoint);
+  const chunks = [];
+  for (let offset = 0; offset < serialized.length; offset += CHECKPOINT_CHUNK_SIZE) chunks.push(serialized.slice(offset, offset + CHECKPOINT_CHUNK_SIZE));
+  if (!chunks.length) chunks.push("");
+  const staleKeys = new Set(metaRows.map(row => text(row[0])).filter(key => key.startsWith(CHECKPOINT_PART_PREFIX)));
+  const writes = [];
+  const upsert = (key, value, fallbackRow) => {
+    const index = metaRows.findIndex(row => text(row[0]) === key);
+    const rowNumber = index >= 0 ? index + 1 : fallbackRow();
+    writes.push({range:"'"+META_SHEET.replace(/'/g,"''")+"'!A"+rowNumber+":B"+rowNumber,values:[[key,value]]});
+    if (index >= 0) metaRows[index] = [key,value];
+    else metaRows.push([key,value]);
+  };
+  upsert(CHECKPOINT_KEY, chunks[0], () => metaRow);
+  let nextNewRow = metaRows.length + 1;
+  for (let index=1; index<chunks.length; index++) {
+    const key=CHECKPOINT_PART_PREFIX+index;
+    staleKeys.delete(key);
+    upsert(key,chunks[index],()=>nextNewRow++);
+  }
+  for (const key of staleKeys) upsert(key,"",()=>nextNewRow++);
+  await writeSheetBatch(writes);
 }
 
 function bookValueUpdates(book, genres) {
@@ -657,7 +688,13 @@ async function main() {
   const storedRow = metaRows.find(row => text(row[0]) === CHECKPOINT_KEY);
   if (storedRow?.[1]) {
     try {
-      const parsed = JSON.parse(storedRow[1]);
+      const parts = metaRows
+        .map(row => ({key:text(row[0]),value:row[1]==null?"":String(row[1])}))
+        .map(item => ({...item,match:item.key.match(/^__genre_scan_checkpoint_v4_part_(\d+)$/)}))
+        .filter(item => item.match && item.value !== "")
+        .sort((a,b)=>Number(a.match[1])-Number(b.match[1]));
+      const serialized = String(storedRow[1]) + parts.map(item=>item.value).join("");
+      const parsed = JSON.parse(serialized);
       if (parsed && parsed.version === 4 && Array.isArray(parsed.queueIds) && Array.isArray(parsed.processedIds)) previous = parsed;
     } catch { /* Point illisible : démarrer sans lui. */ }
   }
@@ -688,7 +725,7 @@ async function main() {
     }
     if (pendingRanges.length) await writeSheetBatch(pendingRanges);
     checkpoint.pendingUpdates = [];
-    await writeCheckpoint(metaRow, checkpoint, "running");
+    await writeCheckpoint(metaRow, checkpoint, metaRows, "running");
   }
 
   if (START_POSITION > 0) {
@@ -737,7 +774,7 @@ async function main() {
       checkpoint.pendingUpdates = [];
       checkpoint.lastErrors = errorLog.slice(-100);
       checkpoint.stats = { processed: processedSet.size, updated: stats.updated, unchanged: stats.unchanged, errors: stats.errors };
-      await writeCheckpoint(metaRow, checkpoint, "running");
+      await writeCheckpoint(metaRow, checkpoint, metaRows, "running");
     }
     stats.processed = DRY_RUN ? stats.processed + batch.length : processedSet.size;
     log((DRY_RUN ? "Simulation" : "Enregistré") + " : " + stats.processed + "/" + stats.total +
@@ -806,7 +843,7 @@ async function main() {
     checkpoint.lastErrors = errorLog.slice(-100);
     checkpoint.stats = { processed: processedSet.size, updated: stats.updated, unchanged: stats.unchanged, errors: stats.errors };
     const complete = processedSet.size >= queueIds.length;
-    await writeCheckpoint(metaRow, checkpoint, complete ? "completed" : "paused");
+    await writeCheckpoint(metaRow, checkpoint, metaRows, complete ? "completed" : "paused");
     stats.processed = processedSet.size;
   }
 
