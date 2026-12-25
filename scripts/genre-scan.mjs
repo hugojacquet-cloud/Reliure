@@ -817,7 +817,7 @@ async function runSelfTests() {
   assert.deepEqual(mapGenreSubjects(["Youth", "Children", "Enfant", "History", "Histoire"]), ["Jeunesse", "Histoire"]);
   assert.deepEqual(preserveCustomGenreLabels(["Youth", "Enfant", "Chronique familiale"], ["Histoire"]), ["Histoire", "Chronique familiale"]);
   const aliasRow = Array(41).fill("");
-  aliasRow[0] = "Auteur"; aliasRow[1] = "Titre"; aliasRow[20] = "Youth"; aliasRow[22] = "Jeunesse, Enfant";
+  aliasRow[0] = "Auteur"; aliasRow[1] = "Titre"; aliasRow[16] = "alias-test-id"; aliasRow[20] = "Youth"; aliasRow[22] = "Jeunesse, Enfant";
   const aliasBook = sourceRowToBook(aliasRow, "Bibliothèque", 0);
   assert.deepEqual(aliasBook.genres, ["Jeunesse"]);
   assert.equal(aliasBook.genre, "Youth");
