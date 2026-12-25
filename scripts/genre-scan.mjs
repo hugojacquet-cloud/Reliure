@@ -23,7 +23,7 @@ const MAX_RUNTIME_MINUTES = Math.max(10, Math.min(340, Number.parseInt(process.e
 const RUNTIME_LIMIT_MS = MAX_RUNTIME_MINUTES * 60 * 1000;
 const USER_AGENT = "Reliure-GitHub-Genre-Scan/1.0";
 
-const TAXONOMY = ["Fiction","Jeunesse","Non-fiction","Policier","Thriller","Science-fiction","Fantasy","Fantastique","Horreur","Romance","Roman historique","Histoire","Biographie","Philosophie","Psychologie","Poésie","Théâtre","Bande dessinée","Manga","Français","Anglais","Espagnol","Allemand","Italien","Japonais","Contes et légendes","Environnement","Société","Géographie","Peuples et cultures","Sciences","Religion","Formes littéraires","Personnages","nouvelles","1800–1815","1939–1945","Guerres napoléoniennes","Guerre mondiale","Persécutions nazies","Loi sur la séparation des Églises et de l'État","Légende arthurienne","Folklore","Littérature populaire","Littérature populaire bretonne","Contes","Politique environnementale","Protection de l'environnement","Écologie humaine","Relations hommes-femmes","Relations parents-enfants","Criminalité","Terrorisme","Handicap","Éducation","Patriotisme","Droite religieuse","Sciences sociales","France","Égypte","Américain","Bretons","Littérature néerlandaise","Littérature française","Littérature française hors de France","Géologie","Civilisation japonaise","Dieu","Adoration et amour","Culte et amour","Correspondance","Livrets","Collections littéraires","Opéras","Aloysius","Lliane","Pendergast"];
+let TAXONOMY = ["Fiction","Jeunesse","Non-fiction","Policier","Thriller","Science-fiction","Fantasy","Fantastique","Horreur","Romance","Roman historique","Histoire","Biographie","Philosophie","Psychologie","Poésie","Théâtre","Bande dessinée","Manga","Français","Anglais","Espagnol","Allemand","Italien","Japonais","Contes et légendes","Environnement","Société","Géographie","Peuples et cultures","Sciences","Religion","Formes littéraires","Personnages","nouvelles","1800–1815","1939–1945","Guerres napoléoniennes","Guerre mondiale","Persécutions nazies","Loi sur la séparation des Églises et de l'État","Légende arthurienne","Folklore","Littérature populaire","Littérature populaire bretonne","Contes","Politique environnementale","Protection de l'environnement","Écologie humaine","Relations hommes-femmes","Relations parents-enfants","Criminalité","Terrorisme","Handicap","Éducation","Patriotisme","Droite religieuse","Sciences sociales","France","Égypte","Américain","Bretons","Littérature néerlandaise","Littérature française","Littérature française hors de France","Géologie","Civilisation japonaise","Dieu","Adoration et amour","Culte et amour","Correspondance","Livrets","Collections littéraires","Opéras","Aloysius","Lliane","Pendergast"];
 
 const GENRE_CANONICAL_ALIASES = {
   "Jeunesse": [
@@ -284,7 +284,7 @@ const GENRE_CANONICAL_ALIASES = {
     "pendergast"
   ]
 };
-const GENRE_PARENT_BY_CHILD = {"nouvelles":"Fiction","1800–1815":"Histoire","1939–1945":"Histoire","Guerres napoléoniennes":"Histoire","Guerre mondiale":"Histoire","Persécutions nazies":"Histoire","Loi sur la séparation des Églises et de l'État":"Histoire","Légende arthurienne":"Contes et légendes","Folklore":"Contes et légendes","Littérature populaire":"Contes et légendes","Littérature populaire bretonne":"Contes et légendes","Contes":"Contes et légendes","Politique environnementale":"Environnement","Protection de l'environnement":"Environnement","Écologie humaine":"Environnement","Relations hommes-femmes":"Société","Relations parents-enfants":"Société","Criminalité":"Société","Terrorisme":"Société","Handicap":"Société","Éducation":"Société","Patriotisme":"Société","Droite religieuse":"Société","France":"Géographie","Égypte":"Géographie","Américain":"Peuples et cultures","Bretons":"Peuples et cultures","Littérature néerlandaise":"Peuples et cultures","Littérature française":"Peuples et cultures","Littérature française hors de France":"Peuples et cultures","Géologie":"Sciences","Civilisation japonaise":"Sciences","Dieu":"Religion","Adoration et amour":"Religion","Culte et amour":"Religion","Correspondance":"Formes littéraires","Livrets":"Formes littéraires","Collections littéraires":"Formes littéraires","Opéras":"Formes littéraires","Aloysius":"Personnages","Lliane":"Personnages","Pendergast":"Personnages"};
+let GENRE_PARENT_BY_CHILD = {"nouvelles":"Fiction","1800–1815":"Histoire","1939–1945":"Histoire","Guerres napoléoniennes":"Histoire","Guerre mondiale":"Histoire","Persécutions nazies":"Histoire","Loi sur la séparation des Églises et de l'État":"Histoire","Légende arthurienne":"Contes et légendes","Folklore":"Contes et légendes","Littérature populaire":"Contes et légendes","Littérature populaire bretonne":"Contes et légendes","Contes":"Contes et légendes","Politique environnementale":"Environnement","Protection de l'environnement":"Environnement","Écologie humaine":"Environnement","Relations hommes-femmes":"Société","Relations parents-enfants":"Société","Criminalité":"Société","Terrorisme":"Société","Handicap":"Société","Éducation":"Société","Patriotisme":"Société","Droite religieuse":"Société","France":"Géographie","Égypte":"Géographie","Américain":"Peuples et cultures","Bretons":"Peuples et cultures","Littérature néerlandaise":"Peuples et cultures","Littérature française":"Peuples et cultures","Littérature française hors de France":"Peuples et cultures","Géologie":"Sciences","Civilisation japonaise":"Sciences","Dieu":"Religion","Adoration et amour":"Religion","Culte et amour":"Religion","Correspondance":"Formes littéraires","Livrets":"Formes littéraires","Collections littéraires":"Formes littéraires","Opéras":"Formes littéraires","Aloysius":"Personnages","Lliane":"Personnages","Pendergast":"Personnages"};
 function addGenreParents(values) {
   const result = [...values];
   const seen = new Set(result.map(value => matchText(value)));
@@ -390,6 +390,7 @@ function matchText(value) {
     .replace(/[^a-z0-9]+/g, " ").trim().replace(/\s+/g, " ");
 }
 
+let GENRE_ALIAS_OVERRIDES = {};
 const GENRE_ALIAS_LOOKUP = new Map();
 Object.entries(GENRE_CANONICAL_ALIASES).forEach(([canonical, aliases]) => {
   [canonical, ...aliases].forEach(value => GENRE_ALIAS_LOOKUP.set(matchText(value).replace(/\s+/g, ""), canonical));
@@ -400,7 +401,24 @@ GENRE_ALIAS_LOOKUP.set(matchText("France. Loi sur la séparation des Églises et
 function canonicalGenreLabel(value) {
   const label = text(value).replace(/\s+/g, " ");
   const key = matchText(label).replace(/\s+/g, "");
-  return GENRE_ALIAS_LOOKUP.get(key) || label;
+  let canonical = GENRE_ALIAS_LOOKUP.get(key) || label;
+  return GENRE_ALIAS_OVERRIDES[key] || GENRE_ALIAS_OVERRIDES[matchText(canonical).replace(/\s+/g, "")] || canonical;
+}
+function applyStoredGenreTaxonomy(metaRows) {
+  const row = (metaRows || []).find(item => text(item[0]) === "__genre_taxonomy_v1");
+  if (!row?.[1]) return false;
+  try {
+    const config = JSON.parse(String(row[1]));
+    if (!config || config.version !== 1 || !Array.isArray(config.labels) || !config.parents || typeof config.parents !== "object") return false;
+    const labels = [...new Set(config.labels.map(value => text(value)).filter(Boolean))];
+    if (!labels.length) return false;
+    TAXONOMY = labels;
+    GENRE_PARENT_BY_CHILD = Object.fromEntries(Object.entries(config.parents).filter(([child,parent]) => labels.includes(child) && labels.includes(parent)));
+    GENRE_ALIAS_OVERRIDES = config.aliases && typeof config.aliases === "object" ? config.aliases : {};
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 function normalizeGenreLabels(values) {
@@ -470,7 +488,7 @@ function mapGenreSubject(value) {
 
   const subgenre = ["Policier", "Thriller", "Science-fiction", "Fantasy", "Fantastique", "Horreur", "Romance", "Roman historique"].some(x => labels.has(x));
   if (subgenre && !nonFiction) labels.add("Fiction");
-  return TAXONOMY.filter(label => labels.has(label));
+  return normalizeGenreLabels([...labels]);
 }
 
 function mapGenreSubjects(values) {
@@ -500,7 +518,7 @@ function mapGenreLanguages(values) {
       aliases.forEach(alias => { if (alias.keys.includes(key)) found.add(alias.label); });
     });
   });
-  return TAXONOMY.filter(label => found.has(label));
+  return normalizeGenreLabels([...found]);
 }
 
 function preserveCustomGenreLabels(existing, generated) {
@@ -1040,6 +1058,7 @@ async function readCatalogue() {
   if (!metaRows.length || text(metaRows[0][0]) !== "Clé") {
     throw new Error("L’onglet technique « " + META_SHEET + " » est absent ou invalide. Ouvrir Reliure et reconnecter Google Sheets avant de lancer le scan serveur.");
   }
+  applyStoredGenreTaxonomy(metaRows);
   const books = [
     ...mainRows.map((row, index) => sourceRowToBook(row, "Bibliothèque", index)).filter(Boolean),
     ...triRows.map((row, index) => sourceRowToBook(row, "A TRIER", index)).filter(Boolean)
@@ -1059,6 +1078,13 @@ async function runSelfTests() {
   assert.deepEqual(normalizeGenreLabels(["Youth", "Jeunesse", "Children", "Enfant"]), ["Jeunesse"]);
   assert.deepEqual(normalizeGenreLabels(["History", "Histoire"]), ["Histoire"]);
   assert.deepEqual(normalizeGenreLabels(["1939-1945"]), ["1939–1945", "Histoire"]);
+  const savedTaxonomy = {version:1,labels:["Histoire personnalisée","Période"],parents:{"Période":"Histoire personnalisée"},aliases:{"histoire":"Histoire personnalisée"}};
+  assert.equal(applyStoredGenreTaxonomy([["Clé","Données"],["__genre_taxonomy_v1",JSON.stringify(savedTaxonomy)]]), true);
+  assert.deepEqual(normalizeGenreLabels(["Période"]), ["Période","Histoire personnalisée"]);
+  assert.deepEqual(mapGenreSubjects(["History"]), ["Histoire personnalisée"]);
+  TAXONOMY = ["Fiction","Jeunesse","Non-fiction","Policier","Thriller","Science-fiction","Fantasy","Fantastique","Horreur","Romance","Roman historique","Histoire","Biographie","Philosophie","Psychologie","Poésie","Théâtre","Bande dessinée","Manga","Français","Anglais","Espagnol","Allemand","Italien","Japonais","Contes et légendes","Environnement","Société","Géographie","Peuples et cultures","Sciences","Religion","Formes littéraires","Personnages","nouvelles","1800–1815","1939–1945","Guerres napoléoniennes","Guerre mondiale","Persécutions nazies","Loi sur la séparation des Églises et de l'État","Légende arthurienne","Folklore","Littérature populaire","Littérature populaire bretonne","Contes","Politique environnementale","Protection de l'environnement","Écologie humaine","Relations hommes-femmes","Relations parents-enfants","Criminalité","Terrorisme","Handicap","Éducation","Patriotisme","Droite religieuse","Sciences sociales","France","Égypte","Américain","Bretons","Littérature néerlandaise","Littérature française","Littérature française hors de France","Géologie","Civilisation japonaise","Dieu","Adoration et amour","Culte et amour","Correspondance","Livrets","Collections littéraires","Opéras","Aloysius","Lliane","Pendergast"];
+  GENRE_PARENT_BY_CHILD = {"nouvelles":"Fiction","1800–1815":"Histoire","1939–1945":"Histoire","Guerres napoléoniennes":"Histoire","Guerre mondiale":"Histoire","Persécutions nazies":"Histoire","Loi sur la séparation des Églises et de l'État":"Histoire","Légende arthurienne":"Contes et légendes","Folklore":"Contes et légendes","Littérature populaire":"Contes et légendes","Littérature populaire bretonne":"Contes et légendes","Contes":"Contes et légendes","Politique environnementale":"Environnement","Protection de l'environnement":"Environnement","Écologie humaine":"Environnement","Relations hommes-femmes":"Société","Relations parents-enfants":"Société","Criminalité":"Société","Terrorisme":"Société","Handicap":"Société","Éducation":"Société","Patriotisme":"Société","Droite religieuse":"Société","Sciences sociales":"Société","France":"Géographie","Égypte":"Géographie","Américain":"Peuples et cultures","Bretons":"Peuples et cultures","Littérature néerlandaise":"Peuples et cultures","Littérature française":"Peuples et cultures","Littérature française hors de France":"Peuples et cultures","Géologie":"Sciences","Civilisation japonaise":"Sciences","Dieu":"Religion","Adoration et amour":"Religion","Culte et amour":"Religion","Correspondance":"Formes littéraires","Livrets":"Formes littéraires","Collections littéraires":"Formes littéraires","Opéras":"Formes littéraires","Aloysius":"Personnages","Lliane":"Personnages","Pendergast":"Personnages"};
+  GENRE_ALIAS_OVERRIDES = {};
   assert.deepEqual(mapGenreSubjects(["Arthurian romances"]), ["Légende arthurienne", "Contes et légendes"]);
   assert.deepEqual(mapGenreSubjects(["1800 1815", "Napoleonic wars", "Guerre mondiale"]), ["1800–1815", "Guerres napoléoniennes", "Guerre mondiale", "Histoire"]);
   assert.deepEqual(normalizeGenreLabels(["nouvelles"]), ["nouvelles", "Fiction"]);
