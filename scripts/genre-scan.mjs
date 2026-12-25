@@ -36,6 +36,8 @@ let googleClientPromise = null;
 let nextOpenLibraryAt = 0;
 let nextBnfAt = 0;
 let googleBooksKeyIndex = 0;
+let googleBooksDisabledReason = "";
+const googleBooksDailyQuotaKeys = new Set();
 
 function log(message) {
   console.log(new Date().toISOString() + " " + message);
@@ -293,6 +295,15 @@ async function writeSingleRange(sheet, cells, values) {
   await googleRequest("PUT", "/spreadsheets/" + SPREADSHEET_ID + "/values/" + encodedRange(sheet, cells) + "?valueInputOption=RAW", { values });
 }
 
+function isDailyGoogleBooksQuota(error) {
+  const status = Number(error?.status || 0);
+  const reason = String(error?.apiReason || "");
+  const message = String(error?.apiMessage || error?.message || "");
+  return [403, 429].includes(status) &&
+    (/queries\\s+per\\s+day|daily\\s+quota|quota.*per\\s+day|per\\s+day.*quota/i.test(message) ||
+     /dailyLimitExceeded|quotaExceededDaily/i.test(reason));
+}
+
 async function fetchExternal(url, label, headers = {}) {
   let lastError;
   for (let attempt = 0; attempt < 4; attempt++) {
@@ -312,15 +323,20 @@ async function fetchExternal(url, label, headers = {}) {
       throw lastError;
     }
     if (response.ok) return response;
-    let detail = "", apiReason = "";
+    let detail = "", apiReason = "", apiMessage = "";
     try {
       const payload = JSON.parse(await response.text());
       const apiError = payload?.error || {};
       const reasons = Array.isArray(apiError.errors) ? [...new Set(apiError.errors.map(item=>String(item?.reason||"")).filter(Boolean))] : [];
       apiReason = reasons.join(", ");
-      detail = [apiReason, apiError.message || ""].filter(Boolean).join(" — ");
+      apiMessage = String(apiError.message || "");
+      detail = [apiReason, apiMessage].filter(Boolean).join(" — ");
     } catch { /* Certains services renvoient un corps non JSON. */ }
-    lastError = Object.assign(new Error(label + " : HTTP " + response.status + (detail ? " — " + detail : "")), {status:response.status,apiReason});
+    lastError = Object.assign(
+      new Error(label + " : HTTP " + response.status + (detail ? " — " + detail : "")),
+      {status:response.status,apiReason,apiMessage}
+    );
+    if (label === "Google Books" && isDailyGoogleBooksQuota(lastError)) throw lastError;
     if ([429, 500, 502, 503, 504].includes(response.status) && attempt < 3) {
       const retryAfter = Number(response.headers.get("retry-after")) * 1000;
       await sleep(retryAfter > 0 ? Math.min(retryAfter, 60000) : 1000 * (2 ** attempt));
@@ -333,9 +349,13 @@ async function fetchExternal(url, label, headers = {}) {
 
 async function fetchGoogleBooksRequest(query, makeUrl) {
   if (!GOOGLE_BOOKS_API_KEYS.length) throw new Error("Google Books : aucune clé API disponible.");
+  if (googleBooksDisabledReason) {
+    throw new Error("Google Books désactivé pour cette exécution : " + googleBooksDisabledReason + ".");
+  }
   let lastError;
   for (let offset = 0; offset < GOOGLE_BOOKS_API_KEYS.length; offset++) {
     const index = (googleBooksKeyIndex + offset) % GOOGLE_BOOKS_API_KEYS.length;
+    if (googleBooksDailyQuotaKeys.has(index)) continue;
     try {
       const response = await fetchExternal(makeUrl(query, GOOGLE_BOOKS_API_KEYS[index]), "Google Books");
       googleBooksKeyIndex = index;
@@ -344,11 +364,21 @@ async function fetchGoogleBooksRequest(query, makeUrl) {
       lastError = error;
       const status = Number(error?.status || 0);
       log("Google Books : clé " + (offset + 1) + "/" + GOOGLE_BOOKS_API_KEYS.length + " — " + sanitizeError(error));
+      if (isDailyGoogleBooksQuota(error)) {
+        googleBooksDailyQuotaKeys.add(index);
+        if (googleBooksDailyQuotaKeys.size === GOOGLE_BOOKS_API_KEYS.length) {
+          googleBooksDisabledReason = "quota journalier épuisé sur les " + GOOGLE_BOOKS_API_KEYS.length + " clés API";
+          log("Google Books : " + googleBooksDisabledReason + ". Source désactivée jusqu'à la fin de cette exécution ; BnF et Open Library continuent.");
+          throw new Error("Google Books : quota journalier épuisé sur toutes les clés API.");
+        }
+        log("Google Books : quota journalier épuisé pour cette clé ; essai de la suivante.");
+        continue;
+      }
       if (![403, 429].includes(status) || offset === GOOGLE_BOOKS_API_KEYS.length - 1) throw error;
       log("Google Books : essai de la clé suivante.");
     }
   }
-  throw lastError || new Error("Google Books : échec de toutes les clés API.");
+  throw lastError || new Error("Google Books : échec de toutes les clés API disponibles.");
 }
 
 async function fetchGoogleBooks(book) {
@@ -487,7 +517,7 @@ async function fetchBnf(book) {
 
 async function lookupBook(book) {
   const tasks = [];
-  if (GOOGLE_BOOKS_API_KEYS.length) tasks.push(fetchGoogleBooks(book));
+  if (GOOGLE_BOOKS_API_KEYS.length && !googleBooksDisabledReason) tasks.push(fetchGoogleBooks(book));
   tasks.push(fetchBnf(book));
   if (INCLUDE_OPEN_LIBRARY) tasks.push(fetchOpenLibrary(book));
   const outcomes = await Promise.all(tasks.map(async task => {
@@ -509,6 +539,7 @@ async function lookupBook(book) {
     subjects: subjectChoice ? subjectChoice.subjects || [] : [],
     languages,
     successfulSources: matched.length,
+    availableSources: outcomes.filter(item => item.success).length,
     errors: outcomes.filter(item => item.error).map(item => item.error)
   };
 }
@@ -578,7 +609,7 @@ function makeCheckpoint(queueIds, sources, previous = null) {
     pendingUpdates: Array.isArray(previous?.pendingUpdates) ? previous.pendingUpdates : [],
     failedIds: Array.isArray(previous?.failedIds) ? previous.failedIds.map(String) : [],
     lastErrors: Array.isArray(previous?.lastErrors) ? previous.lastErrors.slice(-100) : [],
-    stats: previous?.stats || { processed: 0, updated: 0, unchanged: 0, errors: 0 },
+    stats: previous?.stats || { processed: 0, updated: 0, unchanged: 0, errors: 0, notFound: 0 },
     sources,
     execution: "github",
     status: "running",
@@ -748,7 +779,7 @@ async function main() {
     processedSet = new Set(queueIds.slice(0, START_POSITION - 1));
     checkpoint.processedIds = queueIds.slice(0, START_POSITION - 1);
     checkpoint.failedIds = [];
-    checkpoint.stats = { processed: processedSet.size, updated: 0, unchanged: 0, errors: 0 };
+    checkpoint.stats = { processed: processedSet.size, updated: 0, unchanged: 0, errors: 0, notFound: 0 };
     log("Position manuelle : reprise au livre n° " + START_POSITION + ". Les livres précédents sont considérés comme traités.");
   } else if (process.env.RETRY_ERRORS === "true" && checkpoint.failedIds.length) {
     const retry = new Set(checkpoint.failedIds);
@@ -767,7 +798,8 @@ async function main() {
     processed: processedSet.size,
     updated: Number(checkpoint.stats?.updated) || 0,
     unchanged: Number(checkpoint.stats?.unchanged) || 0,
-    errors: Number(checkpoint.stats?.errors) || 0
+    errors: Number(checkpoint.stats?.errors) || 0,
+    notFound: Number(checkpoint.stats?.notFound) || 0
   };
   const batch = [];
   const failedSet = new Set(checkpoint.failedIds);
@@ -782,13 +814,19 @@ async function main() {
         processedSet.add(item.book.id);
         if (item.failed) failedSet.add(item.book.id);
         else failedSet.delete(item.book.id);
-        if (item.error) errorLog.push({ at: new Date().toISOString(), id: item.book.id, position: item.position, error: item.error });
+        if (item.error) errorLog.push({
+          at: new Date().toISOString(),
+          id: item.book.id,
+          position: item.position,
+          type: item.notFound ? "not_found" : "technical_error",
+          error: item.error
+        });
       }
       checkpoint.processedIds = queueIds.filter(id => processedSet.has(id));
       checkpoint.failedIds = queueIds.filter(id => failedSet.has(id));
       checkpoint.pendingUpdates = [];
       checkpoint.lastErrors = errorLog.slice(-100);
-      checkpoint.stats = { processed: processedSet.size, updated: stats.updated, unchanged: stats.unchanged, errors: stats.errors };
+      checkpoint.stats = { processed: processedSet.size, updated: stats.updated, unchanged: stats.unchanged, errors: stats.errors, notFound: stats.notFound };
       await writeCheckpoint(metaRow, checkpoint, metaRows, "running");
     }
     stats.processed = DRY_RUN ? stats.processed + batch.length : processedSet.size;
@@ -815,18 +853,27 @@ async function main() {
     let newGenres = book.genres || [];
     let itemError = "";
     let failed = false;
+    let notFound = false;
     try {
       const result = await lookupBook(book);
       if (result.successfulSources > 0) {
         newGenres = [...new Set([...mapGenreSubjects(result.subjects), ...mapGenreLanguages(result.languages)])];
       } else {
         failed = true;
-        itemError = result.errors.join(" ; ") || "Aucune notice correspondante vérifiée.";
+        if (result.errors.length) {
+          itemError = result.errors.join(" ; ");
+        } else if (result.availableSources > 0) {
+          notFound = true;
+          itemError = "Aucune notice correspondante vérifiée.";
+        } else {
+          itemError = "Aucune source n’a fourni de réponse exploitable.";
+        }
       }
       if (result.errors.length) {
         stats.errors++;
         if (!itemError) itemError = result.errors.join(" ; ");
       }
+      if (notFound) stats.notFound++;
     } catch (error) {
       failed = true;
       stats.errors++;
@@ -841,7 +888,7 @@ async function main() {
     } else {
       stats.unchanged++;
     }
-    batch.push({ book, updates, failed, error: itemError, position });
+    batch.push({ book, updates, failed, error: itemError, notFound, position });
     processedThisRun++;
 
     if (processedThisRun % 10 === 0) {
@@ -856,7 +903,7 @@ async function main() {
     checkpoint.failedIds = queueIds.filter(id => failedSet.has(id));
     checkpoint.pendingUpdates = [];
     checkpoint.lastErrors = errorLog.slice(-100);
-    checkpoint.stats = { processed: processedSet.size, updated: stats.updated, unchanged: stats.unchanged, errors: stats.errors };
+    checkpoint.stats = { processed: processedSet.size, updated: stats.updated, unchanged: stats.unchanged, errors: stats.errors, notFound: stats.notFound };
     const complete = processedSet.size >= queueIds.length;
     await writeCheckpoint(metaRow, checkpoint, metaRows, complete ? "completed" : "paused");
     stats.processed = processedSet.size;
@@ -866,7 +913,7 @@ async function main() {
   const elapsedMinutes = Math.round((Date.now() - startedAt) / 60000);
   const finalStatus = DRY_RUN ? "Simulation terminée" : (remaining === 0 ? "Classement terminé" : "Classement en pause — reprise possible");
   log(finalStatus + " ; " + stats.processed + "/" + stats.total + " livres traités ; " +
-      stats.updated + " reclassés ; " + stats.unchanged + " inchangés ; " + stats.errors + " erreurs ; " +
+      stats.updated + " reclassés ; " + stats.unchanged + " inchangés ; " + stats.errors + " erreurs techniques ; " + stats.notFound + " sans notice vérifiée ; " +
       remaining + " restants ; " + elapsedMinutes + " min.");
 
   await appendSummary(
@@ -876,7 +923,8 @@ async function main() {
     "- **Progression :** " + stats.processed + " / " + stats.total + "\n" +
     "- **Reclassés :** " + stats.updated + "\n" +
     "- **Inchangés :** " + stats.unchanged + "\n" +
-    "- **Erreurs :** " + stats.errors + "\n" +
+    "- **Erreurs techniques (livres) :** " + stats.errors + "\n" +
+    "- **Sans notice vérifiée :** " + stats.notFound + "\n" +
     "- **Restants :** " + remaining + "\n" +
     "- **Durée :** " + elapsedMinutes + " min\n\n" +
     "Les journaux ne contiennent ni titre, ni auteur, ni ISBN."
