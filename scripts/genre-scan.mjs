@@ -710,6 +710,16 @@ async function runSelfTests() {
   assert.deepEqual(mapGenreSubjects(["English literature", "Japanese language"]), []);
   assert.deepEqual(mapGenreLanguages(["eng", "jpn"]), ["Anglais", "Japonais"]);
   assert.equal(isbnChecksumValid("9781604594119"), true);
+  assert.equal(isDailyGoogleBooksQuota({
+    status: 429,
+    apiReason: "rateLimitExceeded",
+    apiMessage: "Quota exceeded for quota metric 'Queries' and limit 'Queries per day'."
+  }), true);
+  assert.equal(isDailyGoogleBooksQuota({
+    status: 429,
+    apiReason: "rateLimitExceeded",
+    apiMessage: "User rate limit exceeded."
+  }), false);
   assert.equal(matchingIsbn(["160459411X"], { isbn: "9781604594119" }), true);
   assert.equal(strongRecordMatch({ title: "Jane Eyre", author: "Charlotte Brontë" }, "Jane Eyre", ["Charlotte Bronte"]), true);
   assert.equal(strongRecordMatch({ title: "Jane Eyre", author: "Charlotte Brontë" }, "Jane Eyre and Other Stories", ["Someone Else"]), false);
