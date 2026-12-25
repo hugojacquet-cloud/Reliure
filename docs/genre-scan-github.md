@@ -39,6 +39,14 @@ C'est une autorisation distincte des rôles IAM du projet Google Cloud : le part
 - **Google Books** : activée automatiquement si le secret GitHub `GOOGLE_BOOKS_API_KEYS` est présent. Ajouter les cinq clés API dans un seul secret, une par ligne, dans **Settings → Secrets and variables → Actions → Secrets**. Le moteur essaie les clés successivement. Lorsqu'une clé renvoie un quota journalier épuisé, elle est mise de côté ; si les cinq projets ont épuisé leur quota journalier, Google Books est désactivé pour le reste de l'exécution et BnF / Open Library continuent. L’ancien secret `GOOGLE_BOOKS_API_KEY` reste accepté comme solution de repli par le workflow si le nouveau secret est absent.
 - **Open Library** : désactivée par défaut. Sa documentation déconseille les centaines de requêtes individuelles en traitement de masse. Ne l'activer que pour un lot limité, avec un e-mail de contact renseigné dans le secret GitHub OPENLIBRARY_CONTACT_EMAIL. Le scan applique une temporisation et identifie l'application dans les requêtes.
 
+### Langue originale de l’œuvre
+
+La catégorie de langue ne reprend plus la langue de l’édition ISBN. Elle est établie uniquement à partir de la zone UNIMARC 101 de la BnF :
+- indicateur 1 = 0 : langue du texte original en sous-zone `$a` ;
+- indicateur 1 = 1 (traduction) ou 2 (ouvrage contenant des traductions) : langue de l’œuvre originale en sous-zone `$c`.
+
+La langue renvoyée par Google Books ou Open Library pour une édition n’est pas utilisée pour classer le livre. Si la BnF ne fournit pas une langue originale unique et explicite, aucune catégorie de langue n’est ajoutée. Cela évite de classer une traduction française ou espagnole comme langue d’origine.
+
 Le runner installe automatiquement la bibliothèque officielle `google-auth-library` et utilise le fichier WIF créé par l'étape d'authentification GitHub. Aucun Google Cloud CLI n'est nécessaire pendant le scan.
 
 Aucune clé de compte de service ni aucun jeton Google utilisateur ne doivent être ajoutés au dépôt.
