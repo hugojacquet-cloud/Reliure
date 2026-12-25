@@ -665,7 +665,7 @@ function sourceRowToBook(row, sheetName, index) {
   if (!author && !title) return null;
   const genreSource = text(r[22]) || text(r[7]);
   const rawGenreParts = genreSource.split(/[,;]/).map(value => value.trim()).filter(Boolean);
-  const genre = canonicalGenreLabel(text(r[20]) || text(r[3]) || rawGenreParts[0] || "");
+  const genre = text(r[20]) || text(r[3]) || rawGenreParts[0] || "";
   const genreParts = normalizeGenreLabels([genre, ...rawGenreParts]);
   const isbn = text(r[23]) || text(r[8]) || text(r[25]) || text(r[24]);
   const prefix = sheetName === "Bibliothèque" ? "bib-" : "tri-";
