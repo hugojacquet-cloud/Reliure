@@ -57,7 +57,7 @@ Paramètres :
 | Position de départ | 0 reprend le point cloud existant ; 1 recommence au premier livre ; une autre valeur définit la prochaine position. |
 | Nombre maximal | 0 traite tous les livres restants ; une valeur positive limite cette exécution. |
 | Simulation | Activée par défaut : aucune écriture dans Sheets. |
-| Reprendre les erreurs | Réintègre les livres dont toutes les sources avaient échoué. |
+| Reprendre les erreurs | Réintègre les livres en erreur technique ou sans notice vérifiée. |
 | Open Library | Désactivé par défaut. |
 
 Pour un premier essai prudent : position 1, maximum 20, simulation activée. Ensuite, relancer en désactivant la simulation. Pour poursuivre le catalogue sans revenir au début, laisser la position à 0.
@@ -70,7 +70,7 @@ Pour un premier essai prudent : position 1, maximum 20, simulation activée. Ens
 - Une interruption peut faire recalculer le dernier lot, mais ne doit pas faire sauter les livres.
 - Le scan écrit uniquement le genre principal en colonne D, l'ID manquant en Q, le genre principal en U et la liste normalisée des genres en W. Les autres colonnes ne sont pas modifiées.
 - Les journaux GitHub n'affichent ni titres, ni auteurs, ni ISBN.
-- Le compteur « Erreurs techniques » indique le nombre de livres ayant rencontré au moins une erreur de source pendant cette exécution. « Sans notice vérifiée » indique les livres pour lesquels au moins une source a répondu, mais aucune notice n'a été validée. Les détails d'erreur sont conservés dans le checkpoint, associés à l'identifiant interne et à la position du livre, sans métadonnées bibliographiques.
+- Le compteur « Erreurs techniques » indique le nombre de livres ayant rencontré au moins une erreur de source pendant cette exécution. « Sans notice vérifiée » indique les livres pour lesquels au moins une source a répondu, mais aucune notice n'a été validée. Les détails d'erreur sont conservés dans le checkpoint, associés à l'identifiant interne et à la position du livre, sans métadonnées bibliographiques. Pour un point de reprise déjà existant, le compteur « Sans notice vérifiée » ne peut pas être reconstitué pour les livres traités avant cette mise à jour : il ne comptabilise que les résultats observés ensuite.
 - Le verrou GitHub empêche deux scans serveur de tourner en parallèle. Ne pas lancer simultanément le scan navigateur et le scan GitHub.
 - Le job GitHub est limité à six heures. Le script s'arrête environ 25 minutes avant cette limite, sauvegarde son point de reprise et attend un nouveau lancement manuel.
 
