@@ -31,6 +31,29 @@ const TAXONOMY = [
   "Français", "Anglais", "Espagnol", "Allemand", "Italien", "Japonais"
 ];
 
+const GENRE_CANONICAL_ALIASES = {
+  "Jeunesse": ["youth", "child", "children", "enfant", "enfants", "kid", "kids", "juvenile", "juvenilia", "young adult", "young adults", "young people", "youth literature", "youth fiction", "youth books", "children's books", "children books", "children's literature", "children literature", "juvenile fiction", "juvenile literature"],
+  "Histoire": ["history", "histories"],
+  "Roman historique": ["historical fiction", "historical novel", "historical novels"],
+  "Biographie": ["biography", "biographies", "autobiography", "autobiographies", "memoir", "memoirs"],
+  "Philosophie": ["philosophy"],
+  "Psychologie": ["psychology"],
+  "Poésie": ["poetry", "poem", "poems"],
+  "Théâtre": ["theater", "theatre", "stage play", "stage plays"],
+  "Bande dessinée": ["comic", "comics", "comic book", "comic books", "graphic novel", "graphic novels"],
+  "Science-fiction": ["science fiction", "sci fi"],
+  "Fantastique": ["supernatural fiction", "paranormal fiction"],
+  "Horreur": ["horror"],
+  "Policier": ["mystery", "mysteries", "detective fiction", "crime fiction", "crime novel", "crime novels", "police procedural"],
+  "Non-fiction": ["nonfiction", "non fictional", "nonfictional"],
+  "Français": ["french", "french language", "francais"],
+  "Anglais": ["english", "english language", "anglais"],
+  "Espagnol": ["spanish", "spanish language", "espagnol"],
+  "Allemand": ["german", "german language", "allemand"],
+  "Italien": ["italian", "italian language", "italien"],
+  "Japonais": ["japanese", "japanese language", "japonais"]
+};
+
 const googleAuth = new GoogleAuth({ scopes: ["https://www.googleapis.com/auth/spreadsheets"] });
 let googleClientPromise = null;
 let nextOpenLibraryAt = 0;
@@ -125,6 +148,27 @@ function matchText(value) {
     .replace(/[^a-z0-9]+/g, " ").trim().replace(/\s+/g, " ");
 }
 
+const GENRE_ALIAS_LOOKUP = new Map();
+Object.entries(GENRE_CANONICAL_ALIASES).forEach(([canonical, aliases]) => {
+  [canonical, ...aliases].forEach(value => GENRE_ALIAS_LOOKUP.set(matchText(value).replace(/\s+/g, ""), canonical));
+});
+
+function canonicalGenreLabel(value) {
+  const label = text(value).replace(/\s+/g, " ");
+  const key = matchText(label).replace(/\s+/g, "");
+  return GENRE_ALIAS_LOOKUP.get(key) || label;
+}
+
+function normalizeGenreLabels(values) {
+  const result = [], seen = new Set();
+  (Array.isArray(values) ? values : []).forEach(value => {
+    const label = canonicalGenreLabel(value);
+    const key = matchText(label);
+    if (label && key && !seen.has(key)) { seen.add(key); result.push(label); }
+  });
+  return result;
+}
+
 function matchSimilarity(a, b) {
   const x = matchText(a), y = matchText(b);
   if (!x || !y) return 0;
@@ -150,6 +194,8 @@ function mapGenreSubject(value) {
   const subject = matchText(value);
   if (!subject) return [];
   const labels = new Set();
+  const canonical = canonicalGenreLabel(value);
+  if (TAXONOMY.includes(canonical)) labels.add(canonical);
   const has = pattern => pattern.test(subject);
   const nonFiction = has(/\bnon fiction(?:al)?\b/);
   const historicalFiction = has(/\bhistorical fiction\b|\bhistorical novels?\b|\broman historique\b/);
@@ -617,8 +663,9 @@ function sourceRowToBook(row, sheetName, index) {
   const title = text(r[17]) || text(r[5]) || sourceTitle;
   if (!author && !title) return null;
   const genreSource = text(r[22]) || text(r[7]);
-  const genreParts = genreSource.split(/[,;]/).map(value => value.trim()).filter(Boolean);
-  const genre = text(r[20]) || text(r[3]) || genreParts[0] || "";
+  const rawGenreParts = genreSource.split(/[,;]/).map(value => value.trim()).filter(Boolean);
+  const genre = canonicalGenreLabel(text(r[20]) || text(r[3]) || rawGenreParts[0] || "");
+  const genreParts = normalizeGenreLabels([genre, ...rawGenreParts]);
   const isbn = text(r[23]) || text(r[8]) || text(r[25]) || text(r[24]);
   const prefix = sheetName === "Bibliothèque" ? "bib-" : "tri-";
   const storedId = text(r[16]);
@@ -765,6 +812,9 @@ async function runSelfTests() {
   assert.deepEqual(mapGenreSubjects(["Drama"]), []);
   assert.deepEqual(mapGenreSubjects(["Comics"]), ["Bande dessinée"]);
   assert.deepEqual(mapGenreSubjects(["Historical novels"]), ["Fiction", "Roman historique"]);
+  assert.deepEqual(normalizeGenreLabels(["Youth", "Jeunesse", "Children", "Enfant"]), ["Jeunesse"]);
+  assert.deepEqual(normalizeGenreLabels(["History", "Histoire"]), ["Histoire"]);
+  assert.deepEqual(mapGenreSubjects(["Youth", "Children", "Enfant", "History", "Histoire"]), ["Jeunesse", "Histoire"]);
   assert.deepEqual(mapGenreSubjects(["English literature", "Japanese language"]), []);
   assert.deepEqual(mapGenreLanguages(["eng", "jpn"]), ["Anglais", "Japonais"]);
   assert.deepEqual(preserveCustomGenreLabels(["Fantasy", "Chronique familiale", "Anglais"], ["Policier"]), ["Policier", "Chronique familiale"]);
