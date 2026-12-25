@@ -488,7 +488,8 @@ function mapGenreSubject(value) {
 
   const subgenre = ["Policier", "Thriller", "Science-fiction", "Fantasy", "Fantastique", "Horreur", "Romance", "Roman historique"].some(x => labels.has(x));
   if (subgenre && !nonFiction) labels.add("Fiction");
-  return normalizeGenreLabels([...labels]);
+  const ordered = TAXONOMY.filter(label => labels.has(label));
+  return normalizeGenreLabels([...ordered, ...[...labels].filter(label => !TAXONOMY.includes(label))]);
 }
 
 function mapGenreSubjects(values) {
@@ -498,7 +499,8 @@ function mapGenreSubjects(values) {
       mapGenreSubject(item).forEach(label => found.add(label));
     });
   });
-  return normalizeGenreLabels([...found]);
+  const ordered = TAXONOMY.filter(label => found.has(label));
+  return normalizeGenreLabels([...ordered, ...[...found].filter(label => !TAXONOMY.includes(label))]);
 }
 
 function mapGenreLanguages(values) {
