@@ -212,6 +212,21 @@ function mapGenreLanguages(values) {
   return TAXONOMY.filter(label => found.has(label));
 }
 
+function preserveCustomGenreLabels(existing, generated) {
+  const known = new Set(TAXONOMY.map(matchText));
+  const result = Array.isArray(generated) ? generated.slice() : [];
+  const seen = new Set(result.map(matchText));
+  (Array.isArray(existing) ? existing : []).forEach(value => {
+    const label = text(value);
+    const key = matchText(label);
+    if (label && key && !known.has(key) && !seen.has(key)) {
+      result.push(label);
+      seen.add(key);
+    }
+  });
+  return result;
+}
+
 function bestGenreRecord(matches) {
   if (!matches.length) return { matched: false, exactIsbn: false, subjects: [], originalLanguage: [] };
   const count = record => mapGenreSubjects(record.subjects || []).length;
@@ -752,6 +767,7 @@ async function runSelfTests() {
   assert.deepEqual(mapGenreSubjects(["Historical novels"]), ["Fiction", "Roman historique"]);
   assert.deepEqual(mapGenreSubjects(["English literature", "Japanese language"]), []);
   assert.deepEqual(mapGenreLanguages(["eng", "jpn"]), ["Anglais", "Japonais"]);
+  assert.deepEqual(preserveCustomGenreLabels(["Fantasy", "Chronique familiale", "Anglais"], ["Policier"]), ["Policier", "Chronique familiale"]);
   assert.deepEqual(bestGenreRecord([{ exactIsbn: true, subjects: ["Fiction"], language: ["spa"] }]).originalLanguage, []);
   assert.deepEqual(bestGenreRecord([{ exactIsbn: true, subjects: ["Fiction"], language: ["fre"], originalLanguage: ["eng"] }]).originalLanguage, ["eng"]);
   assert.deepEqual(bestGenreRecord([
@@ -922,7 +938,7 @@ async function main() {
     try {
       const result = await lookupBook(book);
       if (result.successfulSources > 0) {
-        newGenres = [...new Set([...mapGenreSubjects(result.subjects), ...mapGenreLanguages(result.languages)])];
+        newGenres = preserveCustomGenreLabels(book.genres, [...new Set([...mapGenreSubjects(result.subjects), ...mapGenreLanguages(result.languages)])]);
       } else {
         failed = true;
         if (result.errors.length) {
