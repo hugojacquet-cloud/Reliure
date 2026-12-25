@@ -96,7 +96,7 @@
 <body>
 <div class="app">
 <aside class="sidebar" id="sidebar">
-  <div class="brand"><div class="brand-mark">R</div><div><div class="brand-name">Reliure</div><div class="brand-sub">Bibliothèque personnelle</div><div class="brand-version">Version 1.4.35 · 25/12/2026</div></div></div>
+  <div class="brand"><div class="brand-mark">R</div><div><div class="brand-name">Reliure</div><div class="brand-sub">Bibliothèque personnelle</div><div class="brand-version">Version 1.4.36 · 25/12/2026</div></div></div>
   <div class="nav-label">Ma collection</div>
   <button class="nav-item active" data-page="library"><span class="nav-icon">▤</span> Tous les livres <span class="nav-count" id="side-total">0</span></button>
   <button class="nav-item" data-page="reading"><span class="nav-icon">◷</span> En cours de lecture <span class="nav-count" id="side-reading">0</span></button>
@@ -155,7 +155,7 @@
         <label class="maintenance-check"><input type="checkbox" id="genre-source-openlibrary" checked> Open Library</label>
         <label class="maintenance-check"><input type="checkbox" id="genre-source-bnf" checked> BnF</label>
       </div>
-      <div class="maintenance-actions"><button class="primary-btn" id="genre-scan-start">Scanner tous les livres</button><button class="secondary-btn" id="genre-scan-pause" disabled>Pause</button><button class="danger-btn" id="genre-scan-stop" disabled>Arrêter</button></div>
+      <div class="maintenance-actions"><button class="primary-btn" id="genre-scan-start">Scanner les livres sans marqueur</button><button class="secondary-btn" id="genre-scan-pause" disabled>Pause</button><button class="danger-btn" id="genre-scan-stop" disabled>Arrêter</button></div>
       <div class="maintenance-status" id="genre-scan-checkpoint-status"></div><div class="genre-checkpoint-controls"><label class="genre-position-label" for="genre-scan-position">Reprendre au livre n° <input id="genre-scan-position" type="number" min="1" step="1" value="1" inputmode="numeric"></label><button class="secondary-btn" id="genre-scan-set-position" type="button">Définir la position</button><span>Les livres avant cette position seront considérés comme déjà traités.</span></div><button class="secondary-btn" id="genre-scan-checkpoint-clear" type="button">Effacer le point de reprise</button>
       <div class="scan-progress"><div class="scan-progress-fill" id="genre-scan-progress"></div></div>
       <div class="scan-counts" id="genre-scan-counts"></div>
@@ -305,6 +305,7 @@ const GENRE_SCAN_SOURCE_STORAGE='reliure_genre_scan_sources';
 const DEFAULT_GENRE_SCAN_SOURCES={googleBooks:true,openLibrary:true,bnf:true};
 const GENRE_SCAN_CHECKPOINT_STORAGE='reliure_genre_scan_checkpoint_v4';
 const GENRE_SCAN_CLOUD_CHECKPOINT_KEY='__genre_scan_checkpoint_v4';
+const GENRE_SCAN_MARKER_INITIALIZED_KEY='__genre_scan_marker_initialized';
 const GENRE_SCAN_LEGACY_KEYS=['reliure_genre_scan_checkpoint_v3','reliure_genre_scan_checkpoint_v2'];
 function genreScanQueueSignature(queue){
   let hash=2166136261;
@@ -1716,7 +1717,7 @@ function renderGenreScanUI(){
   const start=document.getElementById('genre-scan-start');if(start&&!genreScanRunning)start.disabled=!connected||unscanned===0;
   const marker=document.getElementById('genre-scan-marker-summary');
   if(marker)marker.textContent=connected?scanned.toLocaleString('fr-FR')+' livres marqués comme déjà scannés · '+unscanned.toLocaleString('fr-FR')+' sans marqueur.':'Connecte Google Sheets pour compter les marqueurs.';
-  const markButton=document.getElementById('genre-scan-mark-all');if(markButton)markButton.disabled=!connected||genreScanRunning||!unscanned;
+  const markButton=document.getElementById('genre-scan-mark-all');if(markButton){markButton.hidden=metaCache[GENRE_SCAN_MARKER_INITIALIZED_KEY]==='true';markButton.disabled=!connected||genreScanRunning||!unscanned;}
   if(status&&!genreScanRunning&&!String(status.textContent||'').trim())status.textContent='Le scan ne traite que les livres sans marqueur. Les livres réussis sont marqués automatiquement.';
   renderGenreScanCheckpointStatus();
   renderGenreScanProgress();
@@ -1754,6 +1755,7 @@ async function markAllBooksGenreScanDone(){
     if(!eligible.length){toast('Aucun livre à marquer.');return;}
     if(!confirm('Marquer '+eligible.length.toLocaleString('fr-FR')+' livres comme déjà scannés ? Ils seront ignorés par les prochains scans de genres. Cette action ne lance aucune recherche.'))return;
     await writeGenreScanMarkers(eligible,status);
+    await upsertMeta(GENRE_SCAN_MARKER_INITIALIZED_KEY,'true');
     toast(eligible.length.toLocaleString('fr-FR')+' livres marqués comme déjà scannés.');
   }catch(error){
     toast('Marquage impossible : '+(error?.message||error));
@@ -3523,7 +3525,7 @@ document.getElementById('stop-scanner').onclick=stopBarcodeScanner;
 document.getElementById('scanner-manual').onclick=()=>{stopBarcodeScanner();closeModal('scanner-modal');document.getElementById('book-isbn').focus()};
 document.querySelectorAll('[data-close="scanner-modal"]').forEach(b=>b.addEventListener('click',stopBarcodeScanner));
 document.getElementById('scanner-modal').addEventListener('click',e=>{if(e.target.id==='scanner-modal')stopBarcodeScanner()});
-initIsbnSourceSettings();initGenreSourceSettings();setupInstallPrompt();if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('./service-worker.js?v=57',{updateViaCache:'none'}).then(reg=>reg.update()).catch(err=>console.warn('Actualisation du cache Reliure impossible :',err)));
+initIsbnSourceSettings();initGenreSourceSettings();setupInstallPrompt();if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('./service-worker.js?v=58',{updateViaCache:'none'}).then(reg=>reg.update()).catch(err=>console.warn('Actualisation du cache Reliure impossible :',err)));
 setConnectionLabel('Non connecté',false);updateCounts();renderSidebarGroups();renderBooks();renderGroups();renderMaintenance();restoreGoogleSession();
 </script>
 </body>
