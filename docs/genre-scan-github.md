@@ -53,6 +53,16 @@ Dans la fiche d’un livre, les genres et thèmes se choisissent désormais dans
 
 Les libellés sont harmonisés vers une taxonomie française et hiérarchique. Les genres et thèmes sont organisés en catégories principales et sous-catégories : par exemple, « 1939–1945 », « 1800–1815 », « Guerres napoléoniennes » et « Guerre mondiale » sont rattachés à « Histoire ». « Arthurian romances » devient « Légende arthurienne », rattachée à « Contes et légendes ». « Nouvelles » reste un thème distinct rattaché à « Fiction ». Les sous-catégories entraînent automatiquement l'ajout de leur catégorie parente, ce qui permet de retrouver tous les livres d'une catégorie en filtrant sur celle-ci. Les langues restent des métadonnées séparées des genres. Les thèmes personnalisés non reconnus restent inchangés.
 
+### Gérer la taxonomie depuis l'application
+
+Dans « Ma bibliothèque », le panneau « Genres et caractéristiques » est replié par défaut. Une fois ouvert, les catégories principales se déploient pour afficher leurs sous-catégories. Le bouton **Gérer les genres** ouvre le gestionnaire :
+- chaque libellé peut être renommé ;
+- chaque sous-catégorie peut être déplacée vers un autre genre principal ou devenir une catégorie indépendante ;
+- de nouveaux genres et sous-genres peuvent être ajoutés ;
+- une modification de libellé est propagée aux livres déjà enregistrés.
+
+La configuration est partagée dans l'onglet « Reliure - Données », sous la clé `__genre_taxonomy_v1`. Le gestionnaire réécrit les champs de genre en colonnes D, U et W des onglets « Bibliothèque » et « A TRIER ». Il conserve les autres données de chaque livre. La configuration partagée est ensuite relue par le script GitHub Actions au démarrage : les futurs scans respectent les renommages et les parentés définis dans l'application. Connecter Google Sheets est nécessaire pour modifier la taxonomie.
+
 Le runner installe automatiquement la bibliothèque officielle `google-auth-library` et utilise le fichier WIF créé par l'étape d'authentification GitHub. Aucun Google Cloud CLI n'est nécessaire pendant le scan.
 
 Aucune clé de compte de service ni aucun jeton Google utilisateur ne doivent être ajoutés au dépôt.
