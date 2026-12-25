@@ -478,7 +478,7 @@ function mapGenreSubjects(values) {
       mapGenreSubject(item).forEach(label => found.add(label));
     });
   });
-  return normalizeGenreLabels(TAXONOMY.filter(label => found.has(label))).filter(label => TAXONOMY.includes(label));
+  return normalizeGenreLabels([...found]);
 }
 
 function mapGenreLanguages(values) {
