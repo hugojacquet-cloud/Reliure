@@ -64,7 +64,7 @@ Pour un premier essai prudent : position 1, maximum 20, simulation activée. Ens
 
 ## Progression, sécurité et reprise
 
-- Le point de reprise est enregistré dans l'onglet technique Reliure - Données, avec la même clé que le scan navigateur ( __genre_scan_checkpoint_v4 ).
+- Le point de reprise est enregistré dans l'onglet technique Reliure - Données, avec la même clé que le scan navigateur ( __genre_scan_checkpoint_v4 ). Si le JSON dépasse 40 000 caractères, il est réparti sur plusieurs lignes (clé principale puis suffixes `_part_1`, `_part_2`, etc.) et reconstitué automatiquement par le scan serveur et l'application.
 - Les livres sont identifiés par leur ID Reliure, pas uniquement par leur numéro de ligne.
 - Les mises à jour des livres sont envoyées par lots ; le point de reprise n'avance qu'après l'enregistrement du lot dans Sheets.
 - Une interruption peut faire recalculer le dernier lot, mais ne doit pas faire sauter les livres.
