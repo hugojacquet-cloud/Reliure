@@ -23,36 +23,278 @@ const MAX_RUNTIME_MINUTES = Math.max(10, Math.min(340, Number.parseInt(process.e
 const RUNTIME_LIMIT_MS = MAX_RUNTIME_MINUTES * 60 * 1000;
 const USER_AGENT = "Reliure-GitHub-Genre-Scan/1.0";
 
-const TAXONOMY = [
-  "Fiction", "Jeunesse", "Non-fiction", "Policier", "Thriller",
-  "Science-fiction", "Fantasy", "Fantastique", "Horreur", "Romance",
-  "Roman historique", "Histoire", "Biographie", "Philosophie",
-  "Psychologie", "Poésie", "Théâtre", "Bande dessinée", "Manga",
-  "Français", "Anglais", "Espagnol", "Allemand", "Italien", "Japonais"
-];
+const TAXONOMY = ["Fiction","Jeunesse","Non-fiction","Policier","Thriller","Science-fiction","Fantasy","Fantastique","Horreur","Romance","Roman historique","Histoire","Biographie","Philosophie","Psychologie","Poésie","Théâtre","Bande dessinée","Manga","Français","Anglais","Espagnol","Allemand","Italien","Japonais","Contes et légendes","Environnement","Société","Géographie","Peuples et cultures","Sciences","Religion","Formes littéraires","Personnages","Nouvelles","1800–1815","1939–1945","Guerres napoléoniennes","Guerre mondiale","Persécutions nazies","Loi sur la séparation des Églises et de l'État","Légende arthurienne","Folklore","Littérature populaire","Littérature populaire bretonne","Contes","Politique environnementale","Protection de l'environnement","Écologie humaine","Relations hommes-femmes","Relations parents-enfants","Criminalité","Terrorisme","Handicap","Éducation","Patriotisme","Droite religieuse","France","Égypte","Américain","Bretons","Littérature néerlandaise","Littérature française","Littérature française hors de France","Géologie","Civilisation japonaise","Dieu","Adoration et amour","Culte et amour","Correspondance","Livrets","Collections littéraires","Opéras","Aloysius","Lliane","Pendergast"];
 
 const GENRE_CANONICAL_ALIASES = {
-  "Jeunesse": ["youth", "child", "children", "enfant", "enfants", "kid", "kids", "juvenile", "juvenilia", "young adult", "young adults", "young people", "youth literature", "youth fiction", "youth books", "children's books", "children books", "children's literature", "children literature", "juvenile fiction", "juvenile literature"],
-  "Histoire": ["history", "histories"],
-  "Roman historique": ["historical fiction", "historical novel", "historical novels"],
-  "Biographie": ["biography", "biographies", "autobiography", "autobiographies", "memoir", "memoirs"],
-  "Philosophie": ["philosophy"],
-  "Psychologie": ["psychology"],
-  "Poésie": ["poetry", "poem", "poems"],
-  "Théâtre": ["theater", "theatre", "stage play", "stage plays"],
-  "Bande dessinée": ["comic", "comics", "comic book", "comic books", "graphic novel", "graphic novels"],
-  "Science-fiction": ["science fiction", "sci fi"],
-  "Fantastique": ["supernatural fiction", "paranormal fiction"],
-  "Horreur": ["horror"],
-  "Policier": ["mystery", "mysteries", "detective fiction", "crime fiction", "crime novel", "crime novels", "police procedural"],
-  "Non-fiction": ["nonfiction", "non fictional", "nonfictional"],
-  "Français": ["french", "french language", "francais"],
-  "Anglais": ["english", "english language", "anglais"],
-  "Espagnol": ["spanish", "spanish language", "espagnol"],
-  "Allemand": ["german", "german language", "allemand"],
-  "Italien": ["italian", "italian language", "italien"],
-  "Japonais": ["japanese", "japanese language", "japonais"]
+  "Jeunesse": [
+    "youth",
+    "child",
+    "children",
+    "enfant",
+    "enfants",
+    "kid",
+    "kids",
+    "juvenile",
+    "juvenilia",
+    "young adult",
+    "young adults",
+    "young people",
+    "youth literature",
+    "youth fiction",
+    "youth books",
+    "children's books",
+    "children books",
+    "children's literature",
+    "children literature",
+    "juvenile fiction",
+    "juvenile literature"
+  ],
+  "Histoire": [
+    "history",
+    "histories"
+  ],
+  "Roman historique": [
+    "historical fiction",
+    "historical novel",
+    "historical novels"
+  ],
+  "Biographie": [
+    "biography",
+    "biographies",
+    "autobiography",
+    "autobiographies",
+    "memoir",
+    "memoirs"
+  ],
+  "Philosophie": [
+    "philosophy"
+  ],
+  "Psychologie": [
+    "psychology"
+  ],
+  "Poésie": [
+    "poetry",
+    "poem",
+    "poems"
+  ],
+  "Théâtre": [
+    "theater",
+    "theatre",
+    "stage play",
+    "stage plays"
+  ],
+  "Bande dessinée": [
+    "comic",
+    "comics",
+    "comic book",
+    "comic books",
+    "graphic novel",
+    "graphic novels"
+  ],
+  "Science-fiction": [
+    "science fiction",
+    "sci fi"
+  ],
+  "Fantastique": [
+    "supernatural fiction",
+    "paranormal fiction"
+  ],
+  "Horreur": [
+    "horror"
+  ],
+  "Policier": [
+    "mystery",
+    "mysteries",
+    "detective fiction",
+    "detective and mystery stories",
+    "crime fiction",
+    "crime novel",
+    "crime novels",
+    "police procedural"
+  ],
+  "Non-fiction": [
+    "nonfiction",
+    "non fictional",
+    "nonfictional"
+  ],
+  "Français": [
+    "french language",
+    "french language materials",
+    "francais"
+  ],
+  "Anglais": [
+    "english",
+    "english language"
+  ],
+  "Espagnol": [
+    "spanish",
+    "spanish language"
+  ],
+  "Allemand": [
+    "german",
+    "german language"
+  ],
+  "Italien": [
+    "italian",
+    "italian language"
+  ],
+  "Japonais": [
+    "japanese",
+    "japanese language"
+  ],
+  "Fiction": [
+    "french fiction",
+    "novels",
+    "diary fiction"
+  ],
+  "Nouvelles": [
+    "nouvelles",
+    "short stories",
+    "short story"
+  ],
+  "Légende arthurienne": [
+    "arthurian romance",
+    "arthurian romances"
+  ],
+  "Contes et légendes": [
+    "tales"
+  ],
+  "Littérature populaire": [
+    "folk literature"
+  ],
+  "Littérature populaire bretonne": [
+    "breton folk literature"
+  ],
+  "Folklore": [
+    "folklore"
+  ],
+  "Guerres napoléoniennes": [
+    "napoleonic wars"
+  ],
+  "1800–1815": [
+    "1800 1815",
+    "1800-1815"
+  ],
+  "1939–1945": [
+    "1939-1945",
+    "1939 1945"
+  ],
+  "Guerre mondiale": [
+    "guerre mondiale",
+    "world war",
+    "world wars"
+  ],
+  "Persécutions nazies": [
+    "persécutions nazies",
+    "nazi persecutions"
+  ],
+  "Politique environnementale": [
+    "environmental policy"
+  ],
+  "Protection de l'environnement": [
+    "environmental protection"
+  ],
+  "Écologie humaine": [
+    "human ecology"
+  ],
+  "Relations hommes-femmes": [
+    "man-woman relationships",
+    "men-women relationships"
+  ],
+  "Relations parents-enfants": [
+    "parent and child",
+    "parents and children"
+  ],
+  "Criminalité": [
+    "criminals"
+  ],
+  "Terrorisme": [
+    "terroristes",
+    "terrorists"
+  ],
+  "Handicap": [
+    "personnes handicapées",
+    "people with disabilities"
+  ],
+  "Éducation": [
+    "education"
+  ],
+  "Patriotisme": [
+    "patriotism"
+  ],
+  "Droite religieuse": [
+    "religious right"
+  ],
+  "France": [
+    "france"
+  ],
+  "Égypte": [
+    "egypt"
+  ],
+  "Américain": [
+    "american"
+  ],
+  "Bretons": [
+    "bretons"
+  ],
+  "Littérature néerlandaise": [
+    "dutch literature"
+  ],
+  "Littérature française": [
+    "french literature",
+    "french authors"
+  ],
+  "Littérature française hors de France": [
+    "french literature outside france"
+  ],
+  "Géologie": [
+    "geology"
+  ],
+  "Civilisation japonaise": [
+    "japanese civics"
+  ],
+  "Dieu": [
+    "god"
+  ],
+  "Adoration et amour": [
+    "worship and love"
+  ],
+  "Culte et amour": [
+    "adoration and love"
+  ],
+  "Correspondance": [
+    "correspondence"
+  ],
+  "Livrets": [
+    "librettos"
+  ],
+  "Collections littéraires": [
+    "literary collections"
+  ],
+  "Opéras": [
+    "operas"
+  ],
+  "Aloysius": [
+    "aloysius fictitious character"
+  ],
+  "Lliane": [
+    "lliane personnage légendaire"
+  ],
+  "Pendergast": [
+    "pendergast"
+  ]
 };
+const GENRE_PARENT_BY_CHILD = {"Nouvelles":"Fiction","1800–1815":"Histoire","1939–1945":"Histoire","Guerres napoléoniennes":"Histoire","Guerre mondiale":"Histoire","Persécutions nazies":"Histoire","Loi sur la séparation des Églises et de l'État":"Histoire","Légende arthurienne":"Contes et légendes","Folklore":"Contes et légendes","Littérature populaire":"Contes et légendes","Littérature populaire bretonne":"Contes et légendes","Contes":"Contes et légendes","Politique environnementale":"Environnement","Protection de l'environnement":"Environnement","Écologie humaine":"Environnement","Relations hommes-femmes":"Société","Relations parents-enfants":"Société","Criminalité":"Société","Terrorisme":"Société","Handicap":"Société","Éducation":"Société","Patriotisme":"Société","Droite religieuse":"Société","France":"Géographie","Égypte":"Géographie","Américain":"Peuples et cultures","Bretons":"Peuples et cultures","Littérature néerlandaise":"Peuples et cultures","Littérature française":"Peuples et cultures","Littérature française hors de France":"Peuples et cultures","Géologie":"Sciences","Civilisation japonaise":"Sciences","Dieu":"Religion","Adoration et amour":"Religion","Culte et amour":"Religion","Correspondance":"Formes littéraires","Livrets":"Formes littéraires","Collections littéraires":"Formes littéraires","Opéras":"Formes littéraires","Aloysius":"Personnages","Lliane":"Personnages","Pendergast":"Personnages"};
+function addGenreParents(values) {
+  const result = [...values];
+  const seen = new Set(result.map(value => matchText(value)));
+  result.slice().forEach(value => {
+    const parent = GENRE_PARENT_BY_CHILD[value];
+    if (parent && !seen.has(matchText(parent))) { result.push(parent); seen.add(matchText(parent)); }
+  });
+  return result;
+}
+
 
 const googleAuth = new GoogleAuth({ scopes: ["https://www.googleapis.com/auth/spreadsheets"] });
 let googleClientPromise = null;
@@ -166,7 +408,7 @@ function normalizeGenreLabels(values) {
     const key = matchText(label);
     if (label && key && !seen.has(key)) { seen.add(key); result.push(label); }
   });
-  return result;
+  return addGenreParents(result);
 }
 
 function matchSimilarity(a, b) {
@@ -236,7 +478,7 @@ function mapGenreSubjects(values) {
       mapGenreSubject(item).forEach(label => found.add(label));
     });
   });
-  return TAXONOMY.filter(label => found.has(label));
+  return normalizeGenreLabels(TAXONOMY.filter(label => found.has(label))).filter(label => TAXONOMY.includes(label));
 }
 
 function mapGenreLanguages(values) {
@@ -814,6 +1056,10 @@ async function runSelfTests() {
   assert.deepEqual(mapGenreSubjects(["Historical novels"]), ["Fiction", "Roman historique"]);
   assert.deepEqual(normalizeGenreLabels(["Youth", "Jeunesse", "Children", "Enfant"]), ["Jeunesse"]);
   assert.deepEqual(normalizeGenreLabels(["History", "Histoire"]), ["Histoire"]);
+  assert.deepEqual(normalizeGenreLabels(["1939-1945"]), ["1939–1945", "Histoire"]);
+  assert.deepEqual(mapGenreSubjects(["Arthurian romances"]), ["Légende arthurienne", "Contes et légendes"]);
+  assert.deepEqual(mapGenreSubjects(["1800 1815", "Napoleonic wars", "Guerre mondiale"]), ["1800–1815", "Guerres napoléoniennes", "Guerre mondiale", "Histoire"]);
+  assert.deepEqual(normalizeGenreLabels(["nouvelles"]), ["Nouvelles", "Fiction"]);
   assert.deepEqual(mapGenreSubjects(["Youth", "Children", "Enfant", "History", "Histoire"]), ["Jeunesse", "Histoire"]);
   assert.deepEqual(preserveCustomGenreLabels(["Youth", "Enfant", "Chronique familiale"], ["Histoire"]), ["Histoire", "Chronique familiale"]);
   const aliasRow = Array(41).fill("");
