@@ -1300,7 +1300,7 @@ async function main() {
     batch.length = 0;
   }
 
-  log("Catalogue chargé : " + books.length + " livres. " + pendingIds.length + " restent à traiter.");
+  log("Catalogue chargé : " + allBooks.length + " livres au total ; " + eligibleBooks.length + " sans marqueur. " + pendingIds.length + " restent à traiter.");
   log("Sources : Google Books " + (sources.googleBooks ? "activé" : "sans clé API, ignoré") +
       " ; BnF activé ; Open Library " + (sources.openLibrary ? "activé" : "désactivé") + ".");
   log("Traitement séquentiel ; enregistrement par lots de " + BATCH_SIZE + ".");
