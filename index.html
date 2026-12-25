@@ -1236,6 +1236,144 @@ function renderBookGenreChecks(selected=[]){
   host.innerHTML=html;
   updateBookGenreSummary();
 }
+function currentGenreManagerRows(){
+  return [...document.querySelectorAll('#genre-manager-rows .genre-manager-row')].map(row=>({
+    original:row.dataset.original||'',
+    label:row.querySelector('[data-genre-manager-label]')?.value.trim()||'',
+    parent:row.querySelector('[data-genre-manager-parent]')?.value||''
+  }));
+}
+function renderGenreManagerRows(rows){
+  const host=document.getElementById('genre-manager-rows');
+  if(!host)return;
+  const roots=rows.filter(row=>!row.parent).map(row=>row.label).filter(Boolean);
+  host.innerHTML=rows.map((row,index)=>{
+    const parentOptions='<option value="">Catégorie principale</option>'+roots.filter(parent=>genreKey(parent)!==genreKey(row.label)).map(parent=>'<option value="'+esc(parent)+'" '+(genreKey(parent)===genreKey(row.parent)?'selected':'')+'>'+esc(parent)+'</option>').join('');
+    return '<div class="genre-manager-row '+(!row.parent?'parent-row':'')+'" data-original="'+esc(row.original||'')+'"><input type="text" maxlength="80" data-genre-manager-label value="'+esc(row.label)+'" aria-label="Nom du genre '+(index+1)+'"><select data-genre-manager-parent aria-label="Catégorie parente">'+parentOptions+'</select></div>';
+  }).join('');
+}
+function openGenreManager(){
+  if(!accessToken||!metaSheetReady){toast('Connecte Google Sheets pour gérer la taxonomie partagée.');return;}
+  const labels=getAllGenreLabels();
+  genreManagerDraftRows=labels.map(label=>({original:label,label,parent:activeGenreParents[label]||''}));
+  renderGenreManagerRows(genreManagerDraftRows);
+  const parentSelect=document.getElementById('genre-manager-new-parent');
+  const roots=genreManagerDraftRows.filter(row=>!row.parent).map(row=>row.label);
+  parentSelect.innerHTML='<option value="">Catégorie principale</option>'+roots.map(parent=>'<option value="'+esc(parent)+'">'+esc(parent)+'</option>').join('');
+  document.getElementById('genre-manager-new-label').value='';
+  const status=document.getElementById('genre-manager-status');
+  status.className='genre-manager-status';
+  status.textContent='Les modifications ne sont appliquées qu’après validation.';
+  openModal('genre-manager-modal');
+}
+function addGenreManagerItem(){
+  const input=document.getElementById('genre-manager-new-label'),label=String(input.value||'').trim().replace(/\s+/g,' ');
+  const parent=document.getElementById('genre-manager-new-parent').value||'';
+  if(!label){toast('Saisis un nom de genre ou de sous-genre.');return;}
+  if(/[,;]/.test(label)){toast('Un libellé ne peut pas contenir de virgule ou de point-virgule.');return;}
+  const rows=currentGenreManagerRows();
+  if(rows.some(row=>genreKey(row.label)===genreKey(label))){toast('Ce libellé existe déjà.');return;}
+  rows.push({original:'',label,parent});
+  renderGenreManagerRows(rows);
+  const roots=rows.filter(row=>!row.parent).map(row=>row.label);
+  document.getElementById('genre-manager-new-parent').innerHTML='<option value="">Catégorie principale</option>'+roots.map(value=>'<option value="'+esc(value)+'">'+esc(value)+'</option>').join('');
+  input.value='';
+}
+async function saveGenreManager(event){
+  event.preventDefault();
+  const status=document.getElementById('genre-manager-status'),button=document.getElementById('genre-manager-save');
+  const rows=currentGenreManagerRows().filter(row=>row.label);
+  if(!rows.length){status.className='genre-manager-status error';status.textContent='La taxonomie ne peut pas être vide.';return;}
+  const duplicate=new Set();
+  for(const row of rows){const key=genreKey(row.label);if(duplicate.has(key)){status.className='genre-manager-status error';status.textContent='Deux libellés sont identiques : '+row.label;return;}duplicate.add(key);}
+  const renameMap=new Map();
+  rows.forEach(row=>{if(row.original&&genreKey(row.original)!==genreKey(row.label))renameMap.set(genreKey(row.original),row.label);});
+  const resolveName=value=>renameMap.get(genreKey(value))||value;
+  const nextLabels=rows.map(row=>row.label);
+  const nextParents={};
+  for(const row of rows){
+    if(!row.parent)continue;
+    const parent=resolveName(row.parent);
+    const parentRow=rows.find(candidate=>genreKey(candidate.label)===genreKey(parent));
+    if(!parentRow||parentRow.parent){status.className='genre-manager-status error';status.textContent='Une sous-catégorie doit dépendre d’un genre principal, pas d’une autre sous-catégorie.';return;}
+    if(genreKey(parent)===genreKey(row.label)){status.className='genre-manager-status error';status.textContent='Un genre ne peut pas être son propre parent.';return;}
+    nextParents[row.label]=parent;
+  }
+  const snapshots=books.map(book=>({book,values:bookGenreValues(book),primary:book.genre||''}));
+  const oldParents={...activeGenreParents};
+  const nextAliases={...genreAliasOverrides};
+  rows.forEach(row=>{
+    if(!row.original||genreKey(row.original)===genreKey(row.label))return;
+    const oldKey=genreKey(row.original);
+    nextAliases[oldKey]=row.label;
+    for(const [aliasKey,canonical] of GENRE_ALIAS_LOOKUP.entries()){
+      if(genreKey(canonical)===oldKey)nextAliases[aliasKey]=row.label;
+    }
+    Object.keys(nextAliases).forEach(key=>{if(genreKey(nextAliases[key])===oldKey)nextAliases[key]=row.label;});
+  });
+  const nextConfig={version:1,labels:nextLabels,parents:nextParents,aliases:nextAliases,updatedAt:new Date().toISOString()};
+  const changed=JSON.stringify({labels:activeGenreLabels,parents:activeGenreParents,aliases:genreAliasOverrides})!==JSON.stringify({labels:nextLabels,parents:nextParents,aliases:nextAliases});
+  if(!changed){closeModal('genre-manager-modal');toast('Aucune modification de la taxonomie.');return;}
+  if(!confirm('Appliquer cette taxonomie à '+books.length.toLocaleString('fr-FR')+' livres ? Les champs genre et sous-genre de Google Sheets seront réécrits.'))return;
+  if(!accessToken||!metaSheetReady){status.className='genre-manager-status error';status.textContent='Connexion Google Sheets requise.';return;}
+  button.disabled=true;button.textContent='Enregistrement…';status.className='genre-manager-status';status.textContent='Sauvegarde de la taxonomie partagée…';
+  try{
+    await savePromise;
+    if(dirtyBooks.size||deletedBooks.size)throw new Error('Des modifications de livres restent en attente. Attends leur synchronisation puis relance.');
+    await upsertMeta(GENRE_TAXONOMY_META_KEY,JSON.stringify(nextConfig));
+    activeGenreLabels=nextLabels;
+    activeGenreParents=nextParents;
+    genreAliasOverrides=nextAliases;
+    const writeBooks=[];
+    const appendBooks=[];
+    for(const snapshot of snapshots){
+      const book=snapshot.book;
+      let nextValues=snapshot.values.map(value=>resolveName(value));
+      for(const [oldChild,oldParent] of Object.entries(oldParents)){
+        const newChild=resolveName(oldChild),newParent=nextParents[newChild]||'';
+        const hadChild=snapshot.values.some(value=>genreKey(value)===genreKey(oldChild));
+        if(!hadChild||genreKey(oldParent)===genreKey(newParent))continue;
+        const hasSibling=snapshot.values.some(value=>genreKey(value)!==genreKey(oldChild)&&genreKey(oldParents[value])===genreKey(oldParent));
+        if(!hasSibling){
+          const oldParentNewName=resolveName(oldParent);
+          nextValues=nextValues.filter(value=>genreKey(value)!==genreKey(oldParentNewName));
+        }
+      }
+      const genres=normalizeGenreLabels(nextValues);
+      const primaryCandidate=canonicalGenreLabel(resolveName(snapshot.primary));
+      const primary=genres.find(value=>genreKey(value)===genreKey(primaryCandidate))||genres[0]||'';
+      book.genre=primary;book.genres=genres;book.genreSource=genres.join(', ');
+      if(book.rowNumber&&['Bibliothèque','A TRIER'].includes(book.sourceSheet)){
+        const sheet=book.sourceSheet,row=Number(book.rowNumber);
+        writeBooks.push(
+          {range:"'"+sheet+"'!D"+row,values:[[primary]]},
+          {range:"'"+sheet+"'!U"+row,values:[[primary]]},
+          {range:"'"+sheet+"'!W"+row,values:[[book.genreSource]]}
+        );
+      }else appendBooks.push(book);
+    }
+    const chunkSize=750;
+    const totalChunks=Math.ceil(writeBooks.length/chunkSize);
+    for(let offset=0;offset<writeBooks.length;offset+=chunkSize){
+      const chunk=writeBooks.slice(offset,offset+chunkSize);
+      await updateValuesBatch(chunk);
+      const done=Math.min(writeBooks.length,offset+chunk.length);
+      status.textContent='Mise à jour des livres : '+done.toLocaleString('fr-FR')+' / '+writeBooks.length.toLocaleString('fr-FR')+' champs enregistrés ('+Math.ceil((offset+chunk.length)/chunkSize)+'/'+totalChunks+').';
+    }
+    for(const book of appendBooks)await persistBook(book);
+    selectedGenreKeys=new Set([...selectedGenreKeys].map(value=>resolveName(value)));
+    updateCounts();renderSidebarGroups();renderBooks();renderGroups();
+    status.className='genre-manager-status success';status.textContent='Taxonomie et '+books.length.toLocaleString('fr-FR')+' livres mis à jour.';
+    closeModal('genre-manager-modal');
+    toast('Genres et sous-genres mis à jour sur '+books.length.toLocaleString('fr-FR')+' livres.');
+  }catch(error){
+    status.className='genre-manager-status error';
+    status.textContent='Erreur : '+(error?.message||error)+'. La taxonomie est sauvegardée ; tu peux relancer l’enregistrement pour terminer les lignes restantes.';
+    toast('Mise à jour des genres interrompue : '+(error?.message||error));
+  }finally{
+    button.disabled=false;button.textContent='Enregistrer les modifications';
+  }
+}
 function addBookGenreOption(){
   const input=document.getElementById('book-genre-new'),label=String(input?.value||'').trim().replace(/\\s+/g,' ');
   if(!label){toast('Saisis un nom de thème.');return;}
@@ -3234,7 +3372,9 @@ document.querySelectorAll('.quick-filter').forEach(n=>n.addEventListener('click'
 document.getElementById('search').addEventListener('input',()=>{currentPage=1;renderBooks()});['format-filter','year-filter','sort-select'].forEach(id=>document.getElementById(id).addEventListener('change',()=>{currentPage=1;renderBooks()}));
 document.getElementById('genre-filter-panel').addEventListener('change',event=>{const input=event.target.closest('[data-genre-filter]');if(!input)return;if(input.checked)selectedGenreKeys.add(input.dataset.genreFilter);else selectedGenreKeys.delete(input.dataset.genreFilter);currentPage=1;renderBooks();});
 document.getElementById('genre-filter-panel').addEventListener('click',event=>{const toggle=event.target.closest('[data-toggle-genre-group]');if(toggle){const children=toggle.closest('.genre-filter-group')?.querySelector('.genre-filter-children');if(children){children.hidden=!children.hidden;toggle.textContent=children.hidden?'▸':'▾';}return;}const button=event.target.closest('[data-genre-mode]');if(!button)return;genreFilterMode=button.dataset.genreMode;currentPage=1;renderBooks();});
-document.getElementById('manage-genres').onclick=openGenreManager;document.getElementById('reset-filters').onclick=resetFilters;document.getElementById('add-book').onclick=()=>openBookForm();document.getElementById('manage-groups').onclick=()=>goPage('groups');document.getElementById('add-group').onclick=()=>openGroupForm();document.getElementById('export-btn').onclick=exportData;document.getElementById('export-side').onclick=exportData;document.getElementById('import-btn').onclick=()=>document.getElementById('import-file').click();document.getElementById('import-file').onchange=e=>{if(e.target.files[0])importData(e.target.files[0]);e.target.value=''};document.querySelectorAll('.view-switch button').forEach(b=>b.onclick=()=>{view=b.dataset.view;document.querySelectorAll('.view-switch button').forEach(x=>x.classList.toggle('active',x===b));renderBooks()});document.querySelectorAll('[data-close]').forEach(b=>b.onclick=()=>closeModal(b.dataset.close));document.querySelectorAll('.modal-backdrop').forEach(m=>m.addEventListener('click',e=>{if(e.target===m)closeModal(m.id)}));document.getElementById('menu-toggle').onclick=()=>document.getElementById('sidebar').classList.toggle('open');document.addEventListener('keydown',e=>{if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='k'){e.preventDefault();goPage('library');document.getElementById('search').focus()}if(e.key==='Escape')document.querySelectorAll('.modal-backdrop.open').forEach(m=>closeModal(m.id))});
+document.getElementById('manage-genres').onclick=openGenreManager;
+document.getElementById('genre-manager-add-item').onclick=addGenreManagerItem;
+document.getElementById('genre-manager-form').addEventListener('submit',saveGenreManager);document.getElementById('reset-filters').onclick=resetFilters;document.getElementById('add-book').onclick=()=>openBookForm();document.getElementById('manage-groups').onclick=()=>goPage('groups');document.getElementById('add-group').onclick=()=>openGroupForm();document.getElementById('export-btn').onclick=exportData;document.getElementById('export-side').onclick=exportData;document.getElementById('import-btn').onclick=()=>document.getElementById('import-file').click();document.getElementById('import-file').onchange=e=>{if(e.target.files[0])importData(e.target.files[0]);e.target.value=''};document.querySelectorAll('.view-switch button').forEach(b=>b.onclick=()=>{view=b.dataset.view;document.querySelectorAll('.view-switch button').forEach(x=>x.classList.toggle('active',x===b));renderBooks()});document.querySelectorAll('[data-close]').forEach(b=>b.onclick=()=>closeModal(b.dataset.close));document.querySelectorAll('.modal-backdrop').forEach(m=>m.addEventListener('click',e=>{if(e.target===m)closeModal(m.id)}));document.getElementById('menu-toggle').onclick=()=>document.getElementById('sidebar').classList.toggle('open');document.addEventListener('keydown',e=>{if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='k'){e.preventDefault();goPage('library');document.getElementById('search').focus()}if(e.key==='Escape')document.querySelectorAll('.modal-backdrop.open').forEach(m=>closeModal(m.id))});
 document.getElementById('connect-btn').onclick=connectGoogle;
 document.getElementById('toggle-select').onclick=()=>toggleSelectionMode();
 document.getElementById('bulk-cancel').onclick=()=>toggleSelectionMode(false);
