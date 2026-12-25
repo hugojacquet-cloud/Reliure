@@ -148,6 +148,7 @@
       <h3>1. Reclassifier tous les genres</h3>
       <p class="subtitle">Recherche des notices vérifiées par ISBN ou par titre et auteur, puis conversion des sujets en catégories strictes. Les anciens genres sont remplacés ; les autres données du livre sont conservées.</p>
       <div class="maintenance-summary" id="genre-scan-summary">Connecte-toi à Google Sheets pour compter les livres à reclassifier.</div>
+      <div class="genre-scan-marker-tools"><div class="maintenance-status" id="genre-scan-marker-summary">Marqueur de scan : connexion Google requise.</div><button class="secondary-btn" id="genre-scan-mark-all" type="button">Marquer tous les livres actuels comme déjà scannés</button><p class="maintenance-note">Cette opération marque les livres déjà traités par le scan global précédent. Le marqueur est stocké dans une colonne technique masquée. Les prochains livres restent non marqués et seront les seuls proposés au scan.</p></div>
       <div class="genre-source-options">
         <label class="maintenance-check"><input type="checkbox" id="genre-source-google"> Google Books (clé API requise)</label>
         <label class="maintenance-check"><input type="checkbox" id="genre-source-openlibrary" checked> Open Library</label>
@@ -423,8 +424,12 @@ function getGenreScanCheckpoint(){
   try{localStorage.setItem(GENRE_SCAN_CHECKPOINT_STORAGE,JSON.stringify(migrated));}catch{}
   return migrated;
 }
+function genreScanEligibleBooks(checkpoint=null){
+  const pendingMarked=new Set((Array.isArray(checkpoint?.pendingUpdates)?checkpoint.pendingUpdates:[]).filter(item=>item&&item.genreScanDone===true).map(item=>String(item.id)));
+  return books.filter(book=>!book.genreScanDone||pendingMarked.has(String(book.id)));
+}
 function currentGenreQueueIds(checkpoint=null){
-  const currentIds=books.map(book=>String(book.id)),currentSet=new Set(currentIds);
+  const currentIds=genreScanEligibleBooks(checkpoint).map(book=>String(book.id)),currentSet=new Set(currentIds);
   const stored=Array.isArray(checkpoint?.queueIds)?checkpoint.queueIds.map(String):[];
   const result=[],seen=new Set();
   stored.forEach(id=>{if(currentSet.has(id)&&!seen.has(id)){seen.add(id);result.push(id);}});
@@ -539,7 +544,7 @@ function txt(value){return value===undefined||value===null?'':String(value).trim
 function mapSourceRows(rows,sheetName){
   const prefix=sheetName==='Bibliothèque'?'bib-':'tri-';
   return rows.map((row,i)=>{
-    const r=[...row];while(r.length<41)r.push('');
+    const r=[...row];while(r.length<42)r.push('');
     const rowNumber=i+2,sourceAuthor=txt(r[0]),sourceTitle=txt(r[1]);
     const author=txt(r[18])||txt(r[4])||sourceAuthor,title=txt(r[17])||txt(r[5])||sourceTitle;
     if(!author&&!title)return null;
@@ -560,7 +565,7 @@ function mapSourceRows(rows,sheetName){
       rating:txt(r[28])?Number(txt(r[28]))||'':'',
       isbn,isbn10,isbn13,sourceIsbn:isbn,cover:/^https?:\/\//i.test(cover)?cover:'',
       favorite:truthySheetValue(r[29]),groups,notes:txt(r[31]),acquired:txt(r[32]),coverSource:txt(r[34]),coverRetrievedAt:txt(r[35]),coverScanAt:txt(r[36]),coverScanResult:txt(r[37]),
-      isbnSuggestions:parseJson(txt(r[38]),[]),isbnSearchAt:txt(r[39]),isbnSearchResult:txt(r[40]),custom:false,added:rowNumber
+      isbnSuggestions:parseJson(txt(r[38]),[]),isbnSearchAt:txt(r[39]),isbnSearchResult:txt(r[40]),genreScanDone:truthySheetValue(r[41]),custom:false,added:rowNumber
     };
   }).filter(Boolean);
 }
@@ -649,6 +654,22 @@ async function ensureIsbnMatchHeaders(sheetName){
   throw new Error("Les colonnes AM à AO de « "+sheetName+" » contiennent des en-têtes différents de ceux attendus. Aucune donnée n’a été écrasée.");
 }
 
+async function ensureGenreScanMarkerHeaders(sheetName){
+  const sheetId=sheetIdsByTitle[sheetName];
+  if(sheetId===undefined)throw new Error('Onglet « '+sheetName+' » introuvable pour installer le marqueur de scan des genres.');
+  if((sheetColumnCounts[sheetName]||0)<42){
+    await googleApi('spreadsheets/'+CONFIG.SPREADSHEET_ID+':batchUpdate',{method:'POST',body:JSON.stringify({requests:[{updateSheetProperties:{properties:{sheetId,gridProperties:{columnCount:42}},fields:'gridProperties.columnCount'}}]})});
+    sheetColumnCounts[sheetName]=42;
+  }
+  const header=(await readValues("'"+sheetName+"'!AP1:AP2")).map(row=>txt(row[0]));
+  if(header[0]&&header[0]!=='Scan genres effectué')throw new Error('La colonne AP de « '+sheetName+' » est déjà utilisée par « '+header[0]+' ». Aucun marqueur n’a été écrit.');
+  if(!header[0]){
+    const existing=await readValues("'"+sheetName+"'!AP2:AP");
+    if(existing.some(row=>row.some(value=>txt(value))))throw new Error('La colonne AP de « '+sheetName+' » contient déjà des données sans en-tête. Aucun marqueur n’a été écrit.');
+    await updateValues("'"+sheetName+"'!AP1:AP1",[['Scan genres effectué']]);
+  }
+  await googleApi('spreadsheets/'+CONFIG.SPREADSHEET_ID+':batchUpdate',{method:'POST',body:JSON.stringify({requests:[{updateDimensionProperties:{range:{sheetId,dimension:'COLUMNS',startIndex:41,endIndex:42},properties:{hiddenByUser:true},fields:'hiddenByUser'}}]})});
+}
 function truthySheetValue(value){return ['TRUE','1','YES','OUI'].includes(txt(value).toUpperCase());}
 function buildBookOverrideRow(book,id){
   const genreSource=book.genreSource||(book.genres||[]).join(', ')||book.genre||'';
@@ -769,7 +790,8 @@ async function load(skipDefaultGroupSave=false){
   const schemaStates=await Promise.all(['Bibliothèque','A TRIER'].map(ensureBookMetadataHeaders));
   await Promise.all(['Bibliothèque','A TRIER'].map(ensureCoverMetadataHeaders));
   await Promise.all(['Bibliothèque','A TRIER'].map(ensureIsbnMatchHeaders));
-  let [mainRows,triRows]=await Promise.all([readValues("'Bibliothèque'!A2:AO"),readValues("'A TRIER'!A2:AO")]);
+  await Promise.all(['Bibliothèque','A TRIER'].map(ensureGenreScanMarkerHeaders));
+  let [mainRows,triRows]=await Promise.all([readValues("'Bibliothèque'!A2:AP"),readValues("'A TRIER'!A2:AP")]);
   const legacyKeys=Object.keys(metaCache).filter(key=>key.startsWith('book:'));
   const needsMigration=legacyKeys.length||schemaStates.some(Boolean)||mainRows.some(row=>!txt(row[16]))||triRows.some(row=>!txt(row[16]));
   if(needsMigration){
@@ -1679,11 +1701,15 @@ function renderGenreScanProgress(){
 }
 function renderGenreScanUI(){
   const summary=document.getElementById('genre-scan-summary'),status=document.getElementById('genre-scan-status');
-  if(summary)summary.textContent=books.length?books.length.toLocaleString('fr-FR')+' livres seront analysés, tous onglets confondus. '+books.filter(book=>!(book.genres||[]).length).length.toLocaleString('fr-FR')+' sans catégorie actuellement.':'Connecte-toi à Google Sheets pour compter les livres.';
+  const scanned=books.filter(book=>book.genreScanDone).length,unscanned=books.length-scanned;
+  if(summary)summary.textContent=books.length?books.length.toLocaleString('fr-FR')+' livres au total · '+scanned.toLocaleString('fr-FR')+' déjà scannés · '+unscanned.toLocaleString('fr-FR')+' à scanner · '+books.filter(book=>!(book.genres||[]).length).length.toLocaleString('fr-FR')+' sans catégorie.':'Connecte-toi à Google Sheets pour compter les livres.';
   const connected=!!accessToken&&books.length>0;
   ['genre-source-google','genre-source-openlibrary','genre-source-bnf'].forEach(id=>{const field=document.getElementById(id);if(field)field.disabled=genreScanRunning;});
-  const start=document.getElementById('genre-scan-start');if(start&&!genreScanRunning)start.disabled=!connected;
-  if(status&&!genreScanRunning&&!String(status.textContent||'').trim())status.textContent='Le point de reprise est enregistré par identifiants de livres, localement et dans Google Sheets.';
+  const start=document.getElementById('genre-scan-start');if(start&&!genreScanRunning)start.disabled=!connected||unscanned===0;
+  const marker=document.getElementById('genre-scan-marker-summary');
+  if(marker)marker.textContent=connected?scanned.toLocaleString('fr-FR')+' livres marqués comme déjà scannés · '+unscanned.toLocaleString('fr-FR')+' sans marqueur.':'Connecte Google Sheets pour compter les marqueurs.';
+  const markButton=document.getElementById('genre-scan-mark-all');if(markButton)markButton.disabled=!connected||genreScanRunning||!unscanned;
+  if(status&&!genreScanRunning&&!String(status.textContent||'').trim())status.textContent='Le scan ne traite que les livres sans marqueur. Les livres réussis sont marqués automatiquement.';
   renderGenreScanCheckpointStatus();
   renderGenreScanProgress();
 }
@@ -1924,6 +1950,7 @@ async function persistMetadataBooksInBatches(targetBooks,statusElement,chunkSize
     const batch=rows.slice(i,i+chunkSize),data=batch.flatMap(book=>{
       const sheet=book.sourceSheet==='A TRIER'?'A TRIER':'Bibliothèque',row=Number(book.rowNumber);
       const writes=[{range:"'"+sheet+"'!Q"+row+":AO"+row,values:[buildBookOverrideRow(book,book.id)]}];
+      if(book.genreScanDone)writes.push({range:"'"+sheet+"'!AP"+row,values:[['TRUE']]});
       if(updateSourceGenre)writes.unshift({range:"'"+sheet+"'!D"+row,values:[[book.genre||'']]});
       return writes;
     });
