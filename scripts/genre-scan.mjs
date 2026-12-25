@@ -1319,8 +1319,10 @@ async function main() {
     let itemError = "";
     let failed = false;
     let notFound = false;
+    let markScanned = false;
     try {
       const result = await lookupBook(book);
+      markScanned = result.availableSources > 0 && result.errors.length === 0;
       if (result.successfulSources > 0) {
         newGenres = preserveCustomGenreLabels(book.genres, [...new Set([...mapGenreSubjects(result.subjects), ...mapGenreLanguages(result.languages)])]);
       } else {
@@ -1345,7 +1347,6 @@ async function main() {
       itemError = sanitizeError(error);
     }
 
-    const markScanned = !failed && itemError === "";
     const updates = DRY_RUN ? [] : bookValueUpdates(book, newGenres, markScanned);
     if (markScanned) book.genreScanDone = true;
     if (JSON.stringify(book.genres || []) !== JSON.stringify(newGenres) ||
