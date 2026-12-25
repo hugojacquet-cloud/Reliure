@@ -63,6 +63,28 @@ Dans « Ma bibliothèque », le panneau « Genres et caractéristiques » est re
 
 La configuration est partagée dans l'onglet « Reliure - Données », sous la clé `__genre_taxonomy_v1`. Le gestionnaire réécrit les champs de genre en colonnes D, U et W des onglets « Bibliothèque » et « A TRIER ». Il conserve les autres données de chaque livre. La configuration partagée est ensuite relue par le script GitHub Actions au démarrage : les futurs scans respectent les renommages et les parentés définis dans l'application. Connecter Google Sheets est nécessaire pour modifier la taxonomie.
 
+### Marqueur de scan : ne traiter que les nouveaux livres
+
+Le marqueur individuel est conservé dans la colonne **AP** des onglets « Bibliothèque » et « A TRIER ». Cette colonne est créée automatiquement si nécessaire, avec l'en-tête « Scan genres effectué », puis masquée. La valeur TRUE signifie que le livre a déjà été traité par un scan des genres.
+
+Après le déploiement de cette version, la première initialisation se fait une seule fois dans Reliure :
+1. Connecter Google Sheets.
+2. Ouvrir **Entretien de la bibliothèque** → **1. Reclassifier tous les genres**.
+3. Cliquer sur **Marquer tous les livres actuels comme déjà scannés** et confirmer.
+
+Cette action ne lance aucune recherche : elle marque simplement les livres déjà couverts par le scan global effectué précédemment. Elle est proposée une seule fois et sa validation est partagée entre les comptes Reliure.
+
+Ensuite :
+- les livres ajoutés à la bibliothèque ont une cellule AP vide ;
+- les scans lancés depuis l'application ou GitHub Actions ne sélectionnent que les livres sans marqueur ;
+- un livre est marqué après une recherche terminée sans erreur technique, même si aucune notice bibliographique n'a été trouvée ;
+- un livre dont la recherche a rencontré une erreur technique reste sans marqueur et sera automatiquement proposé au prochain scan ;
+- un scan limité par « Nombre maximal » marque chaque lot au fur et à mesure ; le lancement suivant continue donc sur les livres toujours sans marqueur.
+
+Le marqueur est indépendant du point de reprise technique : AP est la référence pour savoir quels livres ont déjà été analysés. Une simulation GitHub ne modifie ni les genres ni les marqueurs.
+
+Pour relancer un scan global volontairement, afficher la colonne masquée AP dans les deux onglets, effacer les valeurs de AP2 vers le bas **sans supprimer l'en-tête AP1**, puis remasquer la colonne. Le prochain scan reprendra alors tous les livres.
+
 Le runner installe automatiquement la bibliothèque officielle `google-auth-library` et utilise le fichier WIF créé par l'étape d'authentification GitHub. Aucun Google Cloud CLI n'est nécessaire pendant le scan.
 
 Aucune clé de compte de service ni aucun jeton Google utilisateur ne doivent être ajoutés au dépôt.
@@ -78,34 +100,33 @@ Paramètres :
 
 | Paramètre | Valeur |
 |---|---|
-| Position de départ | 0 reprend le point cloud existant ; 1 recommence au premier livre ; une autre valeur définit la prochaine position. |
-| Nombre maximal | 0 traite tous les livres restants ; une valeur positive limite cette exécution. |
+| Position de départ | 0 sélectionne tous les livres sans marqueur ; une valeur positive définit la position dans cette liste. Les livres précédents sont marqués comme déjà traités. |
+| Nombre maximal | 0 traite tous les livres sans marqueur restants ; une valeur positive limite cette exécution. |
 | Simulation | Activée par défaut : aucune écriture dans Sheets. |
-| Reprendre les erreurs | Réintègre les livres en erreur technique ou sans notice vérifiée. |
 | Open Library | Désactivé par défaut. |
 
-Pour un premier essai prudent : position 1, maximum 20, simulation activée. Ensuite, relancer en désactivant la simulation. Pour poursuivre le catalogue sans revenir au début, laisser la position à 0.
+Pour un premier essai prudent : position 0, maximum 20, simulation activée. Ensuite, relancer en désactivant la simulation. Laisser la position à 0 pour traiter tous les livres sans marqueur. Les erreurs techniques restent automatiquement non marquées et seront reprises au lancement suivant.
 
 ## Progression, sécurité et reprise
 
-- Le point de reprise est enregistré dans l'onglet technique Reliure - Données, avec la même clé que le scan navigateur ( __genre_scan_checkpoint_v4 ). Si le JSON dépasse 40 000 caractères, il est réparti sur plusieurs lignes (clé principale puis suffixes `_part_1`, `_part_2`, etc.) et reconstitué automatiquement par le scan serveur et l'application.
+- Le marqueur AP est la référence principale pour savoir quels livres ont été analysés. Le point technique de reprise dans « Reliure - Données » sert surtout à conserver les mises à jour temporaires du scan navigateur et les détails de session.
 - Les livres sont identifiés par leur ID Reliure, pas uniquement par leur numéro de ligne.
 - Les mises à jour des livres sont envoyées par lots ; le point de reprise n'avance qu'après l'enregistrement du lot dans Sheets.
 - Une interruption peut faire recalculer le dernier lot, mais ne doit pas faire sauter les livres.
-- Le scan écrit uniquement le genre principal en colonne D, l'ID manquant en Q, le genre principal en U et la liste normalisée des genres en W. Les autres colonnes ne sont pas modifiées.
+- Le scan écrit le genre principal en D et U, la liste normalisée des genres en W, l'ID manquant en Q et le marqueur AP uniquement lorsque la recherche est terminée sans erreur technique. Les autres colonnes ne sont pas modifiées.
 - Les journaux GitHub n'affichent ni titres, ni auteurs, ni ISBN.
 - Le compteur « Erreurs techniques » indique le nombre de livres ayant rencontré au moins une erreur de source pendant cette exécution. « Sans notice vérifiée » indique les livres pour lesquels au moins une source a répondu, mais aucune notice n'a été validée. Les détails d'erreur sont conservés dans le checkpoint, associés à l'identifiant interne et à la position du livre, sans métadonnées bibliographiques. Pour un point de reprise déjà existant, le compteur « Sans notice vérifiée » ne peut pas être reconstitué pour les livres traités avant cette mise à jour : il ne comptabilise que les résultats observés ensuite.
 - Le verrou GitHub empêche deux scans serveur de tourner en parallèle. Ne pas lancer simultanément le scan navigateur et le scan GitHub.
 - Le job GitHub est limité à six heures. Le script s'arrête environ 25 minutes avant cette limite, sauvegarde son point de reprise et attend un nouveau lancement manuel.
 
-Après un scan complet, la progression est conservée à l'état terminé. Pour tout recalcul intégral volontaire, définir la position de départ à 1.
+Après un scan complet, tous les livres traités portent le marqueur AP. Pour un recalcul intégral volontaire, effacer les marqueurs AP2:AP des deux onglets comme indiqué plus haut ; ne pas utiliser la position de départ 1, qui marque volontairement les premiers livres comme déjà traités.
 
 ## Diagnostic
 
 - **Variables Google absentes** : refaire le script de configuration ou renseigner les deux variables de dépôt.
 - **403 sur Google Sheets** : vérifier que le classeur est partagé avec le compte de service en Éditeur.
 - **Erreur Workload Identity** : vérifier le provider, la condition sur le dépôt et la branche main, ainsi que les permissions id-token: write.
-- **BnF indisponible** : le lot est marqué en erreur et pourra être repris avec « Reprendre les erreurs ».
+- **Erreur technique sur une source** : le livre reste sans marqueur AP et sera automatiquement repris au prochain lancement.
 - **Scan interrompu** : relancer le même workflow avec position 0 ; il utilisera le point de reprise enregistré.
 
 Le workflow est volontairement déclenché uniquement depuis l'onglet Actions. Aucun lancement nocturne ou périodique n'est programmé.
