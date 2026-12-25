@@ -1141,6 +1141,7 @@ function genreKey(value){
   return String(value||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLocaleLowerCase('fr-FR').replace(/&/g,' et ').replace(/[^a-z0-9]/g,'');
 }
 
+GENRE_ALIAS_LOOKUP.set(genreKey("France. Loi sur la séparation des Églises et de l'État"),"Loi sur la séparation des Églises et de l'État");
 function canonicalGenreLabel(value){
   const label=String(value||'').trim().replace(/\s+/g,' '),key=genreKey(label);
   return GENRE_ALIAS_LOOKUP.get(key)||label;
