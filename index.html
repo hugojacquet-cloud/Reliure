@@ -1340,11 +1340,15 @@ async function saveGenreManager(event){
         const newChild=resolveName(oldChild),newParent=nextParents[newChild]||'';
         const hadChild=snapshot.values.some(value=>genreKey(value)===genreKey(oldChild));
         if(!hadChild||genreKey(oldParent)===genreKey(newParent))continue;
-        const hasSibling=snapshot.values.some(value=>genreKey(value)!==genreKey(oldChild)&&genreKey(oldParents[value])===genreKey(oldParent));
-        if(!hasSibling){
-          const oldParentNewName=resolveName(oldParent);
-          nextValues=nextValues.filter(value=>genreKey(value)!==genreKey(oldParentNewName));
-        }
+        const oldParentNewName=resolveName(oldParent);
+        const hasSiblingRemaining=snapshot.values.some(value=>{
+          if(genreKey(value)===genreKey(oldChild))return false;
+          const siblingOldParent=oldParents[value];
+          if(!siblingOldParent||genreKey(siblingOldParent)!==genreKey(oldParent))return false;
+          const siblingNewParent=nextParents[resolveName(value)]||'';
+          return genreKey(siblingNewParent)===genreKey(oldParentNewName);
+        });
+        if(!hasSiblingRemaining)nextValues=nextValues.filter(value=>genreKey(value)!==genreKey(oldParentNewName));
       }
       const genres=normalizeGenreLabels(nextValues);
       const primaryCandidate=canonicalGenreLabel(resolveName(snapshot.primary));
