@@ -1250,7 +1250,7 @@ function genreBookHasIsbn(book){
   return [book?.isbn13,book?.isbn,book?.isbn10].some(value=>genreIsbnVariants(value).length>0);
 }
 function bestGenreRecord(matches,book){
-  if(!matches.length)return {matched:false,exactIsbn:false,subjects:[],language:[]};
+  if(!matches.length)return {matched:false,exactIsbn:false,subjects:[],originalLanguage:[]};
   const mappedCount=record=>mapGenreSubjects(record.subjects||[]).length;
   const exactWithTags=matches.filter(record=>record.exactIsbn&&mappedCount(record)>0);
   const anyWithTags=matches.filter(record=>mappedCount(record)>0);
@@ -1259,7 +1259,35 @@ function bestGenreRecord(matches,book){
     mappedCount(b)-mappedCount(a)||(b.subjects||[]).length-(a.subjects||[]).length
   );
   const best=ranked[0];
-  return {matched:true,exactIsbn:!!best.exactIsbn,subjects:Array.isArray(best.subjects)?best.subjects:[],language:best.language||[]};
+  return {
+    matched:true,
+    exactIsbn:!!best.exactIsbn,
+    subjects:Array.isArray(best.subjects)?best.subjects:[],
+    originalLanguage:Array.isArray(best.originalLanguage)?best.originalLanguage:[]
+  };
+}
+function parseUnimarcFieldsFromElement(recordData){
+  const nodes=Array.from(recordData.getElementsByTagNameNS('*','datafield'));
+  return nodes.map(field=>({
+    tag:field.getAttribute('tag')||'',
+    indicator1:field.getAttribute('ind1')||'',
+    subfields:Array.from(field.getElementsByTagNameNS('*','subfield')).map(subfield=>({
+      code:subfield.getAttribute('code')||'',
+      value:String(subfield.textContent||'').trim()
+    })).filter(item=>item.code&&item.value)
+  }));
+}
+function unimarcOriginalLanguage(fields){
+  const originalCodes=new Set();
+  fields.filter(field=>field.tag==='101').forEach(field=>{
+    const code=field.indicator1==='0'?'a':(field.indicator1==='1'||field.indicator1==='2'?'c':'');
+    if(!code)return;
+    field.subfields.filter(item=>item.code===code).forEach(item=>{
+      const value=String(item.value||'').trim().toLowerCase();
+      if(/^[a-z]{2,3}$/.test(value))originalCodes.add(value);
+    });
+  });
+  return originalCodes.size===1?[...originalCodes]:[];
 }
 async function searchGoogleBookGenreSubjects(book,scheduleRequest=null){
   if(!getGoogleBooksApiKey())throw new Error('clé API Google Books absente');
@@ -1315,20 +1343,31 @@ async function searchBnfGenreSubjects(book,scheduleRequest=null){
   const safe=value=>String(value||'').replace(/"/g,' ').replace(/\s+/g,' ').trim();
   let query='(bib.title adj "'+safe(book.title)+'")';
   if(book.author)query+=' and (bib.author all "'+safe(book.author)+'")';
-  const params=new URLSearchParams({version:'1.2',operation:'searchRetrieve',query,recordSchema:'dublincore',maximumRecords:'8',startRecord:'1'});
+  const params=new URLSearchParams({version:'1.2',operation:'searchRetrieve',query,recordSchema:'unimarcXchange',maximumRecords:'8',startRecord:'1'});
   const request=()=>fetchTextWithTimeout('https://catalogue.bnf.fr/api/SRU?'+params.toString(),12000);
   const raw=await (scheduleRequest?scheduleRequest('bnf',request):request());
   const xml=new DOMParser().parseFromString(raw,'application/xml');
   if(xml.getElementsByTagName('parsererror').length)throw new Error('réponse XML illisible');
+  const records=Array.from(xml.getElementsByTagNameNS('*','recordData'));
   const hasIsbn=genreBookHasIsbn(book);
-  const matches=Array.from(xml.getElementsByTagNameNS('*','record')).map(record=>{
-    const titles=xmlValues(record,'title'),authors=xmlValues(record,'creator'),identifiers=xmlValues(record,'identifier');
+  const matches=records.map(recordData=>{
+    const fields=parseUnimarcFieldsFromElement(recordData);
+    const values=(tags,codes)=>fields.filter(field=>tags.includes(field.tag))
+      .flatMap(field=>field.subfields.filter(item=>codes.includes(item.code)).map(item=>item.value));
+    const titles=values(['200'],['a']);
+    const authors=fields.filter(field=>['700','701','702','710','711','712'].includes(field.tag))
+      .map(field=>field.subfields.filter(item=>['a','b'].includes(item.code)).map(item=>item.value).join(' '))
+      .filter(Boolean);
+    authors.push(...values(['200'],['f']));
+    const identifiers=values(['010','073'],['a','z']);
     const identifierContainsIsbn=identifiers.some(value=>/(?:97[89][0-9\s-]{10,18}|[0-9][0-9\s-]{8,14}[0-9X])/i.test(String(value||'')));
     const exactIsbn=hasIsbn&&identifierContainsIsbn&&hasMatchingGenreIsbn(identifiers,book);
     const isbnConflict=hasIsbn&&identifierContainsIsbn&&!exactIsbn;
     const titleMatch=strongGenreRecordMatch(book,titles[0]||'',authors);
     const accepted=exactIsbn||(!isbnConflict&&titleMatch);
-    return accepted?{exactIsbn,subjects:xmlValues(record,'subject'),language:xmlValues(record,'language')}:null;
+    const subjects=fields.filter(field=>['606','608','610'].includes(field.tag))
+      .map(field=>field.subfields.map(item=>item.value).join(' — ')).filter(Boolean);
+    return accepted?{exactIsbn,subjects,originalLanguage:unimarcOriginalLanguage(fields)}:null;
   }).filter(Boolean);
   return bestGenreRecord(matches,book);
 }
@@ -1488,10 +1527,8 @@ async function runGenreScan(){
     const subjectChoice=[...(exactTagged.length?exactTagged:tagged)].sort((a,b)=>
       b.mapped.length-a.mapped.length||(b.subjects||[]).length-(a.subjects||[]).length
     )[0]||matched.find(item=>item.exactIsbn)||matched[0]||null;
-    const hasIsbn=genreBookHasIsbn(book);
-    const languageChoice=matched.find(item=>item.exactIsbn&&item.language&&(!Array.isArray(item.language)||item.language.length))||
-      (!hasIsbn?matched.find(item=>item.language&&(!Array.isArray(item.language)||item.language.length)):null);
-    const languageValues=languageChoice?(Array.isArray(languageChoice.language)?languageChoice.language:[languageChoice.language]):[];
+    const originalLanguageChoice=matched.find(item=>Array.isArray(item.originalLanguage)&&item.originalLanguage.length===1);
+    const languageValues=originalLanguageChoice?originalLanguageChoice.originalLanguage:[];
     return {
       subjects:subjectChoice?.subjects||[],
       languages:languageValues,
