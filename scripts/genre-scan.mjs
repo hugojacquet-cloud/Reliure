@@ -195,7 +195,8 @@ function mapGenreSubject(value) {
   if (!subject) return [];
   const labels = new Set();
   const canonical = canonicalGenreLabel(value);
-  if (TAXONOMY.includes(canonical)) labels.add(canonical);
+  const languageLabels = ["Français", "Anglais", "Espagnol", "Allemand", "Italien", "Japonais"];
+  if (TAXONOMY.includes(canonical) && !languageLabels.includes(canonical)) labels.add(canonical);
   const has = pattern => pattern.test(subject);
   const nonFiction = has(/\bnon fiction(?:al)?\b/);
   const historicalFiction = has(/\bhistorical fiction\b|\bhistorical novels?\b|\broman historique\b/);
