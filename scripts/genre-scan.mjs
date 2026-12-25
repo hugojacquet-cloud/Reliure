@@ -261,10 +261,9 @@ function mapGenreLanguages(values) {
 
 function preserveCustomGenreLabels(existing, generated) {
   const known = new Set(TAXONOMY.map(matchText));
-  const result = Array.isArray(generated) ? generated.slice() : [];
+  const result = normalizeGenreLabels(generated);
   const seen = new Set(result.map(matchText));
-  (Array.isArray(existing) ? existing : []).forEach(value => {
-    const label = text(value);
+  normalizeGenreLabels(existing).forEach(label => {
     const key = matchText(label);
     if (label && key && !known.has(key) && !seen.has(key)) {
       result.push(label);
