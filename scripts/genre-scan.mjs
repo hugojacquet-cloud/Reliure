@@ -590,6 +590,18 @@ function getMetaRow(metaRows) {
   return index >= 0 ? index + 1 : metaRows.length + 1;
 }
 
+function splitCheckpointPayload(serialized) {
+  const chunks = [];
+  for (let offset = 0; offset < serialized.length;) {
+    let end = Math.min(offset + CHECKPOINT_CHUNK_SIZE, serialized.length);
+    const lastCode = serialized.charCodeAt(end - 1);
+    if (end < serialized.length && lastCode >= 0xD800 && lastCode <= 0xDBFF) end--;
+    chunks.push(serialized.slice(offset, end));
+    offset = end;
+  }
+  return chunks.length ? chunks : [""];
+}
+
 async function writeCheckpoint(metaRow, checkpoint, metaRows, status = "running") {
   checkpoint.version = 4;
   checkpoint.execution = "github";
@@ -601,9 +613,7 @@ async function writeCheckpoint(metaRow, checkpoint, metaRows, status = "running"
   checkpoint.revision = (Number(checkpoint.revision) || 0) + 1;
   checkpoint.updatedAt = new Date().toISOString();
   const serialized = JSON.stringify(checkpoint);
-  const chunks = [];
-  for (let offset = 0; offset < serialized.length; offset += CHECKPOINT_CHUNK_SIZE) chunks.push(serialized.slice(offset, offset + CHECKPOINT_CHUNK_SIZE));
-  if (!chunks.length) chunks.push("");
+  const chunks = splitCheckpointPayload(serialized);
   const staleKeys = new Set(metaRows.map(row => text(row[0])).filter(key => key.startsWith(CHECKPOINT_PART_PREFIX)));
   const writes = [];
   const upsert = (key, value, fallbackRow) => {
@@ -657,6 +667,10 @@ async function readCatalogue() {
 }
 
 async function runSelfTests() {
+  const checkpointSample = JSON.stringify({value:"x".repeat(39999)+"📚"+"y".repeat(40010)});
+  const checkpointChunks = splitCheckpointPayload(checkpointSample);
+  assert.equal(checkpointChunks.join(""), checkpointSample);
+  assert.ok(checkpointChunks.every(chunk => chunk.length <= CHECKPOINT_CHUNK_SIZE));
   assert.deepEqual(mapGenreSubjects(["Fiction / Romance / General"]), ["Fiction", "Romance"]);
   assert.deepEqual(mapGenreSubjects(["Drama"]), []);
   assert.deepEqual(mapGenreSubjects(["Comics"]), ["Bande dessinée"]);
