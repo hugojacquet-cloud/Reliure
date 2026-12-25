@@ -343,8 +343,9 @@ async function fetchGoogleBooksRequest(query, makeUrl) {
     } catch (error) {
       lastError = error;
       const status = Number(error?.status || 0);
+      log("Google Books : clé " + (offset + 1) + "/" + GOOGLE_BOOKS_API_KEYS.length + " — " + sanitizeError(error));
       if (![403, 429].includes(status) || offset === GOOGLE_BOOKS_API_KEYS.length - 1) throw error;
-      log("Google Books : clé refusée (HTTP " + status + (error?.apiReason ? " ; " + error.apiReason : "") + (error?.message ? " ; " + sanitizeError(error) : "") + ") ; essai de la suivante.");
+      log("Google Books : essai de la clé suivante.");
     }
   }
   throw lastError || new Error("Google Books : échec de toutes les clés API.");
