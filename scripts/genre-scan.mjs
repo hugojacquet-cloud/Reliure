@@ -213,7 +213,7 @@ function mapGenreLanguages(values) {
 }
 
 function bestGenreRecord(matches) {
-  if (!matches.length) return { matched: false, exactIsbn: false, subjects: [], language: [] };
+  if (!matches.length) return { matched: false, exactIsbn: false, subjects: [], originalLanguage: [] };
   const count = record => mapGenreSubjects(record.subjects || []).length;
   const exactWithTags = matches.filter(record => record.exactIsbn && count(record) > 0);
   const anyWithTags = matches.filter(record => count(record) > 0);
@@ -226,7 +226,7 @@ function bestGenreRecord(matches) {
     matched: true,
     exactIsbn: !!best.exactIsbn,
     subjects: Array.isArray(best.subjects) ? best.subjects : [],
-    language: best.language || []
+    originalLanguage: Array.isArray(best.originalLanguage) ? best.originalLanguage : []
   };
 }
 
@@ -475,6 +475,37 @@ function xmlValues(node, name) {
   return Array.from(node.matchAll(regex), match => decodeXml(match[1])).filter(Boolean);
 }
 
+function parseUnimarcDataFields(record) {
+  const fields = [];
+  const fieldRegex = /<(?:[A-Za-z0-9_.-]+:)?datafield\b([^>]*)>([\s\S]*?)<\/(?:[A-Za-z0-9_.-]+:)?datafield\s*>/gi;
+  const parseAttributes = raw => Object.fromEntries(
+    Array.from(raw.matchAll(/([A-Za-z0-9_-]+)\s*=\s*["']([^"']*)["']/g), match => [match[1].toLowerCase(), decodeXml(match[2])])
+  );
+  for (const match of record.matchAll(fieldRegex)) {
+    const attrs = parseAttributes(match[1]);
+    const subfields = Array.from(match[2].matchAll(/<(?:[A-Za-z0-9_.-]+:)?subfield\b([^>]*)>([\s\S]*?)<\/(?:[A-Za-z0-9_.-]+:)?subfield\s*>/gi), subfield => {
+      const subAttrs = parseAttributes(subfield[1]);
+      return { code: subAttrs.code || "", value: decodeXml(subfield[2]) };
+    }).filter(item => item.code && item.value);
+    fields.push({ tag: attrs.tag || "", indicator1: attrs.ind1 || "", subfields });
+  }
+  return fields;
+}
+
+function unimarcOriginalLanguage(fields) {
+  const originalCodes = new Set();
+  for (const field of fields.filter(item => item.tag === "101")) {
+    const code = field.indicator1 === "0" ? "a" :
+      (field.indicator1 === "1" || field.indicator1 === "2" ? "c" : "");
+    if (!code) continue;
+    field.subfields.filter(item => item.code === code).forEach(item => {
+      const value = item.value.trim().toLowerCase();
+      if (/^[a-z]{2,3}$/.test(value)) originalCodes.add(value);
+    });
+  }
+  return originalCodes.size === 1 ? [...originalCodes] : [];
+}
+
 async function throttleBnf() {
   const wait = Math.max(0, nextBnfAt - Date.now());
   if (wait) await sleep(wait);
@@ -490,7 +521,7 @@ async function fetchBnf(book) {
     version: "1.2",
     operation: "searchRetrieve",
     query,
-    recordSchema: "dublincore",
+    recordSchema: "unimarcXchange",
     maximumRecords: "8",
     startRecord: "1"
   });
@@ -499,18 +530,27 @@ async function fetchBnf(book) {
   });
   const xml = await response.text();
   if (/<(?:[A-Za-z0-9_.-]+:)?parsererror\b/i.test(xml)) throw new Error("BnF : réponse XML illisible");
-  const records = Array.from(xml.matchAll(/<(?:[A-Za-z0-9_.-]+:)?record\b[^>]*>([\s\S]*?)<\/(?:[A-Za-z0-9_.-]+:)?record\s*>/gi), match => match[1]);
+  const records = Array.from(xml.matchAll(/<(?:[A-Za-z0-9_.-]+:)?recordData\b[^>]*>([\s\S]*?)<\/(?:[A-Za-z0-9_.-]+:)?recordData\s*>/gi), match => match[1]);
   const hasIsbn = bookHasValidIsbn(book);
   const matches = records.map(record => {
-    const titles = xmlValues(record, "title");
-    const authors = xmlValues(record, "creator");
-    const identifiers = xmlValues(record, "identifier");
+    const fields = parseUnimarcDataFields(record);
+    const values = (tags, codes) => fields
+      .filter(field => tags.includes(field.tag))
+      .flatMap(field => field.subfields.filter(item => codes.includes(item.code)).map(item => item.value));
+    const titles = values(["200"], ["a"]);
+    const authors = fields.filter(field => ["700","701","702","710","711","712"].includes(field.tag))
+      .map(field => field.subfields.filter(item => ["a","b"].includes(item.code)).map(item => item.value).join(" "))
+      .filter(Boolean);
+    authors.push(...values(["200"], ["f"]));
+    const identifiers = values(["010","073"], ["a","z"]);
     const hasIdentifier = identifiers.some(value => /(?:97[89][0-9\s-]{10,18}|[0-9][0-9\s-]{8,14}[0-9X])/i.test(String(value || "")));
     const exactIsbn = hasIsbn && hasIdentifier && matchingIsbn(identifiers, book);
     const isbnConflict = hasIsbn && hasIdentifier && !exactIsbn;
     const titleMatch = strongRecordMatch(book, titles[0] || "", authors);
     const accepted = exactIsbn || (!isbnConflict && titleMatch);
-    return accepted ? { exactIsbn, subjects: xmlValues(record, "subject"), language: xmlValues(record, "language") } : null;
+    const subjects = fields.filter(field => ["606","608","610"].includes(field.tag))
+      .map(field => field.subfields.map(item => item.value).join(" — ")).filter(Boolean);
+    return accepted ? { exactIsbn, subjects, originalLanguage: unimarcOriginalLanguage(fields) } : null;
   }).filter(Boolean);
   return { success: true, ...bestGenreRecord(matches) };
 }
@@ -531,10 +571,8 @@ async function lookupBook(book) {
   const subjectChoice = [...choices].sort((a, b) =>
     b.mapped.length - a.mapped.length || (b.subjects || []).length - (a.subjects || []).length
   )[0] || matched.find(item => item.exactIsbn) || matched[0] || null;
-  const hasIsbn = bookHasValidIsbn(book);
-  const languageChoice = matched.find(item => item.exactIsbn && item.language && item.language.length) ||
-    (!hasIsbn ? matched.find(item => item.language && item.language.length) : null);
-  const languages = languageChoice ? (Array.isArray(languageChoice.language) ? languageChoice.language : [languageChoice.language]) : [];
+  const originalLanguageChoice = matched.find(item => Array.isArray(item.originalLanguage) && item.originalLanguage.length === 1);
+  const languages = originalLanguageChoice ? originalLanguageChoice.originalLanguage : [];
   return {
     subjects: subjectChoice ? subjectChoice.subjects || [] : [],
     languages,
@@ -709,6 +747,12 @@ async function runSelfTests() {
   assert.deepEqual(mapGenreSubjects(["Historical novels"]), ["Fiction", "Roman historique"]);
   assert.deepEqual(mapGenreSubjects(["English literature", "Japanese language"]), []);
   assert.deepEqual(mapGenreLanguages(["eng", "jpn"]), ["Anglais", "Japonais"]);
+  const translatedRecord = parseUnimarcDataFields('<datafield tag="101" ind1="1" ind2=" "><subfield code="a">fre</subfield><subfield code="c">eng</subfield></datafield>');
+  assert.deepEqual(unimarcOriginalLanguage(translatedRecord), ["eng"]);
+  const originalRecord = parseUnimarcDataFields('<datafield tag="101" ind1="0" ind2=" "><subfield code="a">eng</subfield></datafield>');
+  assert.deepEqual(unimarcOriginalLanguage(originalRecord), ["eng"]);
+  const ambiguousRecord = parseUnimarcDataFields('<datafield tag="101" ind1="0" ind2=" "><subfield code="a">fre</subfield><subfield code="a">eng</subfield></datafield>');
+  assert.deepEqual(unimarcOriginalLanguage(ambiguousRecord), []);
   assert.equal(isbnChecksumValid("9781604594119"), true);
   assert.equal(isDailyGoogleBooksQuota({
     status: 429,
