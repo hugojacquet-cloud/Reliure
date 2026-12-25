@@ -36,7 +36,7 @@ C'est une autorisation distincte des rôles IAM du projet Google Cloud : le part
 ### 3. Sources facultatives
 
 - **BnF** : activée par défaut.
-- **Google Books** : activée automatiquement si un secret GitHub GOOGLE_BOOKS_API_KEY est présent. Ajouter la clé dans **Settings → Secrets and variables → Actions → Secrets**.
+- **Google Books** : activée automatiquement si le secret GitHub `GOOGLE_BOOKS_API_KEYS` est présent. Ajouter les cinq clés API dans un seul secret, une par ligne, dans **Settings → Secrets and variables → Actions → Secrets**. Le moteur essaie les clés successivement en cas de quota ou de limite (HTTP 403/429). L’ancien secret `GOOGLE_BOOKS_API_KEY` reste accepté par le script, mais le workflow utilise désormais `GOOGLE_BOOKS_API_KEYS`.
 - **Open Library** : désactivée par défaut. Sa documentation déconseille les centaines de requêtes individuelles en traitement de masse. Ne l'activer que pour un lot limité, avec un e-mail de contact renseigné dans le secret GitHub OPENLIBRARY_CONTACT_EMAIL. Le scan applique une temporisation et identifie l'application dans les requêtes.
 
 Le runner installe automatiquement la bibliothèque officielle `google-auth-library` et utilise le fichier WIF créé par l'étape d'authentification GitHub. Aucun Google Cloud CLI n'est nécessaire pendant le scan.
