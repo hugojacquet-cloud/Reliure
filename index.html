@@ -1342,14 +1342,15 @@ async function saveGenreManager(event){
       let nextValues=snapshot.values.map(value=>resolveName(value));
       for(const [oldChild,oldParent] of Object.entries(oldParents)){
         const newChild=resolveName(oldChild),newParent=nextParents[newChild]||'';
-        const hadChild=snapshot.values.some(value=>genreKey(value)===genreKey(oldChild));
+        const hadChild=snapshot.values.some(value=>genreKey(value)===genreKey(newChild));
         if(!hadChild||genreKey(oldParent)===genreKey(newParent))continue;
         const oldParentNewName=resolveName(oldParent);
         const hasSiblingRemaining=snapshot.values.some(value=>{
           if(genreKey(value)===genreKey(oldChild))return false;
-          const siblingOldParent=oldParents[value];
+          const oldSibling=Object.keys(oldParents).find(candidate=>genreKey(resolveName(candidate))===genreKey(value));
+          const siblingOldParent=oldSibling?oldParents[oldSibling]:'';
           if(!siblingOldParent||genreKey(siblingOldParent)!==genreKey(oldParent))return false;
-          const siblingNewParent=nextParents[resolveName(value)]||'';
+          const siblingNewParent=nextParents[value]||'';
           return genreKey(siblingNewParent)===genreKey(oldParentNewName);
         });
         if(!hasSiblingRemaining)nextValues=nextValues.filter(value=>genreKey(value)!==genreKey(oldParentNewName));
