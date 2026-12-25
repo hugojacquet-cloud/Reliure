@@ -752,6 +752,12 @@ async function runSelfTests() {
   assert.deepEqual(mapGenreSubjects(["Historical novels"]), ["Fiction", "Roman historique"]);
   assert.deepEqual(mapGenreSubjects(["English literature", "Japanese language"]), []);
   assert.deepEqual(mapGenreLanguages(["eng", "jpn"]), ["Anglais", "Japonais"]);
+  assert.deepEqual(bestGenreRecord([{ exactIsbn: true, subjects: ["Fiction"], language: ["spa"] }]).originalLanguage, []);
+  assert.deepEqual(bestGenreRecord([{ exactIsbn: true, subjects: ["Fiction"], language: ["fre"], originalLanguage: ["eng"] }]).originalLanguage, ["eng"]);
+  assert.deepEqual(bestGenreRecord([
+    { exactIsbn: true, subjects: ["Fiction"], originalLanguage: ["eng"] },
+    { exactIsbn: true, subjects: ["Fiction"], originalLanguage: ["spa"] }
+  ]).originalLanguage, []);
   const translatedRecord = parseUnimarcDataFields('<datafield tag="101" ind1="1" ind2=" "><subfield code="a">fre</subfield><subfield code="c">eng</subfield></datafield>');
   assert.deepEqual(unimarcOriginalLanguage(translatedRecord), ["eng"]);
   const originalRecord = parseUnimarcDataFields('<datafield tag="101" ind1="0" ind2=" "><subfield code="a">eng</subfield></datafield>');
