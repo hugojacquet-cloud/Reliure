@@ -36,7 +36,7 @@ C'est une autorisation distincte des rôles IAM du projet Google Cloud : le part
 ### 3. Sources facultatives
 
 - **BnF** : activée par défaut.
-- **Google Books** : activée automatiquement si le secret GitHub `GOOGLE_BOOKS_API_KEYS` est présent. Ajouter les cinq clés API dans un seul secret, une par ligne, dans **Settings → Secrets and variables → Actions → Secrets**. Le moteur essaie les clés successivement en cas de quota ou de limite (HTTP 403/429). L’ancien secret `GOOGLE_BOOKS_API_KEY` reste accepté comme solution de repli par le workflow si le nouveau secret est absent.
+- **Google Books** : activée automatiquement si le secret GitHub `GOOGLE_BOOKS_API_KEYS` est présent. Ajouter les cinq clés API dans un seul secret, une par ligne, dans **Settings → Secrets and variables → Actions → Secrets**. Le moteur essaie les clés successivement. Lorsqu'une clé renvoie un quota journalier épuisé, elle est mise de côté ; si les cinq projets ont épuisé leur quota journalier, Google Books est désactivé pour le reste de l'exécution et BnF / Open Library continuent. L’ancien secret `GOOGLE_BOOKS_API_KEY` reste accepté comme solution de repli par le workflow si le nouveau secret est absent.
 - **Open Library** : désactivée par défaut. Sa documentation déconseille les centaines de requêtes individuelles en traitement de masse. Ne l'activer que pour un lot limité, avec un e-mail de contact renseigné dans le secret GitHub OPENLIBRARY_CONTACT_EMAIL. Le scan applique une temporisation et identifie l'application dans les requêtes.
 
 Le runner installe automatiquement la bibliothèque officielle `google-auth-library` et utilise le fichier WIF créé par l'étape d'authentification GitHub. Aucun Google Cloud CLI n'est nécessaire pendant le scan.
@@ -70,6 +70,7 @@ Pour un premier essai prudent : position 1, maximum 20, simulation activée. Ens
 - Une interruption peut faire recalculer le dernier lot, mais ne doit pas faire sauter les livres.
 - Le scan écrit uniquement le genre principal en colonne D, l'ID manquant en Q, le genre principal en U et la liste normalisée des genres en W. Les autres colonnes ne sont pas modifiées.
 - Les journaux GitHub n'affichent ni titres, ni auteurs, ni ISBN.
+- Le compteur « Erreurs techniques » indique le nombre de livres ayant rencontré au moins une erreur de source pendant cette exécution. « Sans notice vérifiée » indique les livres pour lesquels au moins une source a répondu, mais aucune notice n'a été validée. Les détails d'erreur sont conservés dans le checkpoint, associés à l'identifiant interne et à la position du livre, sans métadonnées bibliographiques.
 - Le verrou GitHub empêche deux scans serveur de tourner en parallèle. Ne pas lancer simultanément le scan navigateur et le scan GitHub.
 - Le job GitHub est limité à six heures. Le script s'arrête environ 25 minutes avant cette limite, sauvegarde son point de reprise et attend un nouveau lancement manuel.
 
