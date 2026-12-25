@@ -7,7 +7,10 @@ const SPREADSHEET_ID = process.env.SPREADSHEET_ID || "1UP7IRpCP5YMMM1rmhXBl25dFw
 const META_SHEET = process.env.META_SHEET || "Reliure - Données";
 const CHECKPOINT_KEY = "__genre_scan_checkpoint_v4";
 const GOOGLE_API = "https://sheets.googleapis.com/v4";
-const GOOGLE_BOOKS_API_KEY = process.env.GOOGLE_BOOKS_API_KEY || "";
+const GOOGLE_BOOKS_API_KEYS = [...new Set([
+  ...(process.env.GOOGLE_BOOKS_API_KEYS || "").split(/[\\s,;]+/),
+  process.env.GOOGLE_BOOKS_API_KEY || ""
+].map(value => value.trim()).filter(Boolean))];
 const OPENLIBRARY_CONTACT_EMAIL = process.env.OPENLIBRARY_CONTACT_EMAIL || "";
 const INCLUDE_OPEN_LIBRARY = process.env.INCLUDE_OPEN_LIBRARY === "true";
 const DRY_RUN = process.env.DRY_RUN === "true";
@@ -30,6 +33,7 @@ const googleAuth = new GoogleAuth({ scopes: ["https://www.googleapis.com/auth/sp
 let googleClientPromise = null;
 let nextOpenLibraryAt = 0;
 let nextBnfAt = 0;
+let googleBooksKeyIndex = 0;
 
 function log(message) {
   console.log(new Date().toISOString() + " " + message);
@@ -306,7 +310,7 @@ async function fetchExternal(url, label, headers = {}) {
       throw lastError;
     }
     if (response.ok) return response;
-    lastError = new Error(label + " : HTTP " + response.status);
+    lastError = Object.assign(new Error(label + " : HTTP " + response.status), { status: response.status });
     if ([429, 500, 502, 503, 504].includes(response.status) && attempt < 3) {
       const retryAfter = Number(response.headers.get("retry-after")) * 1000;
       await sleep(retryAfter > 0 ? Math.min(retryAfter, 60000) : 1000 * (2 ** attempt));
@@ -317,21 +321,40 @@ async function fetchExternal(url, label, headers = {}) {
   throw lastError || new Error(label + " : échec réseau.");
 }
 
+async function fetchGoogleBooksRequest(query, makeUrl) {
+  if (!GOOGLE_BOOKS_API_KEYS.length) throw new Error("Google Books : aucune clé API disponible.");
+  let lastError;
+  for (let offset = 0; offset < GOOGLE_BOOKS_API_KEYS.length; offset++) {
+    const index = (googleBooksKeyIndex + offset) % GOOGLE_BOOKS_API_KEYS.length;
+    try {
+      const response = await fetchExternal(makeUrl(query, GOOGLE_BOOKS_API_KEYS[index]), "Google Books");
+      googleBooksKeyIndex = index;
+      return response;
+    } catch (error) {
+      lastError = error;
+      const status = Number(error?.status || 0);
+      if (![403, 429].includes(status) || offset === GOOGLE_BOOKS_API_KEYS.length - 1) throw error;
+      log("Google Books : quota ou limite atteint pour une clé ; essai de la suivante.");
+    }
+  }
+  throw lastError || new Error("Google Books : échec de toutes les clés API.");
+}
+
 async function fetchGoogleBooks(book) {
   const isbn = validBookIsbn(book);
   const hasIsbn = bookHasValidIsbn(book);
   const query = isbn
     ? "isbn:" + isbn
     : 'intitle:"' + String(book.title || "").replace(/"/g, " ") + '"' + (book.author ? ' inauthor:"' + String(book.author).replace(/"/g, " ") + '"' : "");
-  const makeUrl = q => {
+  const makeUrl = (q, key) => {
     const url = new URL("https://www.googleapis.com/books/v1/volumes");
     url.searchParams.set("q", q);
     url.searchParams.set("maxResults", "8");
     url.searchParams.set("printType", "books");
-    if (GOOGLE_BOOKS_API_KEY) url.searchParams.set("key", GOOGLE_BOOKS_API_KEY);
+    url.searchParams.set("key", key);
     return url.toString();
   };
-  let response = await fetchExternal(makeUrl(query), "Google Books");
+  let response = await fetchGoogleBooksRequest(query, makeUrl);
   let data;
   try { data = await response.json(); } catch { throw new Error("Google Books : réponse JSON invalide"); }
   const makeMatches = (items, allowTitleMatch = false) => (items || []).map(item => {
@@ -343,7 +366,7 @@ async function fetchGoogleBooks(book) {
   }).filter(Boolean);
   let matches = makeMatches(data.items, false);
   if (hasIsbn && !matches.some(record => mapGenreSubjects(record.subjects).length)) {
-    response = await fetchExternal(makeUrl('intitle:"' + String(book.title || "").replace(/"/g, " ") + '"' + (book.author ? ' inauthor:"' + String(book.author).replace(/"/g, " ") + '"' : "")), "Google Books");
+    response = await fetchGoogleBooksRequest('intitle:"' + String(book.title || "").replace(/"/g, " ") + '"' + (book.author ? ' inauthor:"' + String(book.author).replace(/"/g, " ") + '"' : ""), makeUrl);
     data = await response.json();
     matches = matches.concat(makeMatches(data.items, true));
   }
@@ -453,7 +476,7 @@ async function fetchBnf(book) {
 
 async function lookupBook(book) {
   const tasks = [];
-  if (GOOGLE_BOOKS_API_KEY) tasks.push(fetchGoogleBooks(book));
+  if (GOOGLE_BOOKS_API_KEYS.length) tasks.push(fetchGoogleBooks(book));
   tasks.push(fetchBnf(book));
   if (INCLUDE_OPEN_LIBRARY) tasks.push(fetchOpenLibrary(book));
   const outcomes = await Promise.all(tasks.map(async task => {
@@ -643,7 +666,7 @@ async function main() {
   const queueIds = queue.ids;
   const queueById = queue.byId;
   const sources = {
-    googleBooks: !!GOOGLE_BOOKS_API_KEY,
+    googleBooks: GOOGLE_BOOKS_API_KEYS.length > 0,
     openLibrary: INCLUDE_OPEN_LIBRARY,
     bnf: true
   };
