@@ -337,13 +337,39 @@ function writeGenreCheckpointLocal(checkpoint,bumpRevision=true){
   try{localStorage.setItem(GENRE_SCAN_CHECKPOINT_STORAGE,JSON.stringify(checkpoint));}
   catch(err){throw new Error('Impossible d’enregistrer le point de reprise local : '+(err?.message||err));}
 }
+const GENRE_CHECKPOINT_CHUNK_SIZE=40000;
+function genreCheckpointPartKey(index){return GENRE_SCAN_CLOUD_CHECKPOINT_KEY+'_part_'+index;}
+function getCloudGenreCheckpointRaw(){
+  let raw=String(metaCache?.[GENRE_SCAN_CLOUD_CHECKPOINT_KEY]||'');
+  if(!raw)return '';
+  for(let index=1;index<100;index++){
+    const part=metaCache?.[genreCheckpointPartKey(index)];
+    if(!part)break;
+    raw+=String(part);
+  }
+  return raw;
+}
+async function upsertGenreCheckpointCloud(value){
+  const chunks=[];
+  for(let offset=0;offset<value.length;offset+=GENRE_CHECKPOINT_CHUNK_SIZE)chunks.push(value.slice(offset,offset+GENRE_CHECKPOINT_CHUNK_SIZE));
+  if(!chunks.length)chunks.push('');
+  for(let index=0;index<chunks.length;index++){
+    const key=index===0?GENRE_SCAN_CLOUD_CHECKPOINT_KEY:genreCheckpointPartKey(index);
+    await upsertMeta(key,chunks[index]);
+  }
+  const oldPartKeys=Object.keys(metaRows).filter(key=>/^__genre_scan_checkpoint_v4_part_\d+$/.test(key));
+  for(const key of oldPartKeys){
+    const index=Number(key.slice((GENRE_SCAN_CLOUD_CHECKPOINT_KEY+'_part_').length));
+    if(index>=chunks.length)await upsertMeta(key,'');
+  }
+}
 async function saveGenreCheckpointCloud(checkpoint){
   if(!accessToken||!metaSheetReady)return false;
   const previousSyncedAt=checkpoint.cloudSyncedAt||'';
   try{
     checkpoint.cloudSyncError='';
     checkpoint.cloudSyncedAt=new Date().toISOString();
-    await upsertMeta(GENRE_SCAN_CLOUD_CHECKPOINT_KEY,JSON.stringify(checkpoint));
+    await upsertGenreCheckpointCloud(JSON.stringify(checkpoint));
     try{localStorage.setItem(GENRE_SCAN_CHECKPOINT_STORAGE,JSON.stringify(checkpoint));}catch{}
     return true;
   }catch(err){
@@ -356,7 +382,7 @@ async function saveGenreCheckpointCloud(checkpoint){
 function getGenreScanCheckpoint(){
   let local=null,cloud=null;
   try{local=parseGenreCheckpoint(localStorage.getItem(GENRE_SCAN_CHECKPOINT_STORAGE));}catch{}
-  cloud=parseGenreCheckpoint(metaCache?.[GENRE_SCAN_CLOUD_CHECKPOINT_KEY]||'');
+  cloud=parseGenreCheckpoint(getCloudGenreCheckpointRaw());
   if(local&&cloud){
     if(local.runId===cloud.runId){
       const lr=Number(local.revision)||0,cr=Number(cloud.revision)||0;
@@ -408,7 +434,7 @@ function clearGenreScanCheckpoint(){
 }
 async function clearGenreScanCheckpointEverywhere(){
   clearGenreScanCheckpoint();
-  if(accessToken&&metaSheetReady)await upsertMeta(GENRE_SCAN_CLOUD_CHECKPOINT_KEY,'');
+  if(accessToken&&metaSheetReady)await upsertGenreCheckpointCloud('');
 }
 function renderGenreScanCheckpointStatus(){
   const info=document.getElementById('genre-scan-checkpoint-status');
@@ -532,7 +558,7 @@ async function ensureMetaSheet(){
     await updateValues("'"+CONFIG.META_SHEET+"'!A1:B1",[['Clé','Données']]);
   }
   metaRows={};metaCache={};
-  values.slice(1).forEach((row,i)=>{const key=txt(row[0]);if(key){metaRows[key]=i+2;metaCache[key]=txt(row[1]);}});
+  values.slice(1).forEach((row,i)=>{const key=txt(row[0]);if(key){metaRows[key]=i+2;metaCache[key]=(key===GENRE_SCAN_CLOUD_CHECKPOINT_KEY||key.startsWith(GENRE_SCAN_CLOUD_CHECKPOINT_KEY+'_part_'))?String(row[1]??''):txt(row[1]);}});
   metaSheetReady=true;
 }
 async function upsertMeta(key,value){
