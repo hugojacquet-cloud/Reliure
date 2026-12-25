@@ -221,12 +221,17 @@ function bestGenreRecord(matches) {
   const ranked = [...(pool.length ? pool : matches)].sort((a, b) =>
     count(b) - count(a) || (b.subjects || []).length - (a.subjects || []).length
   );
+  const exactLanguageRecords = matches.filter(record => record.exactIsbn && record.originalLanguage?.length);
+  const languageRecords = exactLanguageRecords.length
+    ? exactLanguageRecords
+    : matches.filter(record => record.originalLanguage?.length);
+  const languageCodes = new Set(languageRecords.flatMap(record => record.originalLanguage));
   const best = ranked[0];
   return {
     matched: true,
     exactIsbn: !!best.exactIsbn,
     subjects: Array.isArray(best.subjects) ? best.subjects : [],
-    originalLanguage: Array.isArray(best.originalLanguage) ? best.originalLanguage : []
+    originalLanguage: languageCodes.size === 1 ? [...languageCodes] : []
   };
 }
 
