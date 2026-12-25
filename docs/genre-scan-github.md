@@ -47,6 +47,10 @@ La catégorie de langue ne reprend plus la langue de l’édition ISBN. Elle est
 
 La langue renvoyée par Google Books ou Open Library pour une édition n’est pas utilisée pour classer le livre. Si la BnF ne fournit pas une langue originale unique et explicite, aucune catégorie de langue n’est ajoutée. Cela évite de classer une traduction française ou espagnole comme langue d’origine.
 
+### Thèmes personnalisés dans l’application
+
+Dans la fiche d’un livre, les genres et thèmes se choisissent désormais dans une liste repliable à cases à cocher. Elle rassemble la taxonomie standard et les thèmes déjà présents dans le catalogue. Le bouton « Ajouter » permet d’ajouter un thème personnalisé au livre ; ces thèmes sont ensuite proposés dans le sélecteur et les filtres tant qu’au moins un livre les utilise. Les thèmes personnalisés sont conservés par les scans automatiques, même lorsque les sources externes ne les renvoient pas.
+
 Le runner installe automatiquement la bibliothèque officielle `google-auth-library` et utilise le fichier WIF créé par l'étape d'authentification GitHub. Aucun Google Cloud CLI n'est nécessaire pendant le scan.
 
 Aucune clé de compte de service ni aucun jeton Google utilisateur ne doivent être ajoutés au dépôt.
