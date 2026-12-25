@@ -95,7 +95,7 @@
 <body>
 <div class="app">
 <aside class="sidebar" id="sidebar">
-  <div class="brand"><div class="brand-mark">R</div><div><div class="brand-name">Reliure</div><div class="brand-sub">Bibliothèque personnelle</div><div class="brand-version">Version 1.4.33 · 25/12/2026</div></div></div>
+  <div class="brand"><div class="brand-mark">R</div><div><div class="brand-name">Reliure</div><div class="brand-sub">Bibliothèque personnelle</div><div class="brand-version">Version 1.4.34 · 25/12/2026</div></div></div>
   <div class="nav-label">Ma collection</div>
   <button class="nav-item active" data-page="library"><span class="nav-icon">▤</span> Tous les livres <span class="nav-count" id="side-total">0</span></button>
   <button class="nav-item" data-page="reading"><span class="nav-icon">◷</span> En cours de lecture <span class="nav-count" id="side-reading">0</span></button>
@@ -1324,10 +1324,12 @@ async function saveGenreManager(event){
   if(!confirm('Appliquer cette taxonomie à '+books.length.toLocaleString('fr-FR')+' livres ? Les champs genre et sous-genre de Google Sheets seront réécrits.'))return;
   if(!accessToken||!metaSheetReady){status.className='genre-manager-status error';status.textContent='Connexion Google Sheets requise.';return;}
   button.disabled=true;button.textContent='Enregistrement…';status.className='genre-manager-status';status.textContent='Sauvegarde de la taxonomie partagée…';
+  let taxonomyStored=false;
   try{
     await savePromise;
     if(dirtyBooks.size||deletedBooks.size)throw new Error('Des modifications de livres restent en attente. Attends leur synchronisation puis relance.');
     await upsertMeta(GENRE_TAXONOMY_META_KEY,JSON.stringify(nextConfig));
+    taxonomyStored=true;
     activeGenreLabels=nextLabels;
     activeGenreParents=nextParents;
     genreAliasOverrides=nextAliases;
@@ -1382,7 +1384,7 @@ async function saveGenreManager(event){
     toast('Genres et sous-genres mis à jour sur '+books.length.toLocaleString('fr-FR')+' livres.');
   }catch(error){
     status.className='genre-manager-status error';
-    status.textContent='Erreur : '+(error?.message||error)+'. La taxonomie est sauvegardée ; tu peux relancer l’enregistrement pour terminer les lignes restantes.';
+    status.textContent='Erreur : '+(error?.message||error)+(taxonomyStored?'. La configuration partagée est sauvegardée ; tu peux relancer l’enregistrement pour terminer les lignes restantes.':'. La configuration n’a pas été enregistrée ; aucune migration de livre n’a été lancée.');
     toast('Mise à jour des genres interrompue : '+(error?.message||error));
   }finally{
     button.disabled=false;button.textContent='Enregistrer les modifications';
@@ -3436,7 +3438,7 @@ document.getElementById('stop-scanner').onclick=stopBarcodeScanner;
 document.getElementById('scanner-manual').onclick=()=>{stopBarcodeScanner();closeModal('scanner-modal');document.getElementById('book-isbn').focus()};
 document.querySelectorAll('[data-close="scanner-modal"]').forEach(b=>b.addEventListener('click',stopBarcodeScanner));
 document.getElementById('scanner-modal').addEventListener('click',e=>{if(e.target.id==='scanner-modal')stopBarcodeScanner()});
-initIsbnSourceSettings();initGenreSourceSettings();setupInstallPrompt();if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('./service-worker.js?v=55',{updateViaCache:'none'}).then(reg=>reg.update()).catch(err=>console.warn('Actualisation du cache Reliure impossible :',err)));
+initIsbnSourceSettings();initGenreSourceSettings();setupInstallPrompt();if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('./service-worker.js?v=56',{updateViaCache:'none'}).then(reg=>reg.update()).catch(err=>console.warn('Actualisation du cache Reliure impossible :',err)));
 setConnectionLabel('Non connecté',false);updateCounts();renderSidebarGroups();renderBooks();renderGroups();renderMaintenance();restoreGoogleSession();
 </script>
 </body>
