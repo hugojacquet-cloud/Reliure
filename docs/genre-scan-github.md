@@ -51,6 +51,8 @@ La langue renvoyée par Google Books ou Open Library pour une édition n’est p
 
 Dans la fiche d’un livre, les genres et thèmes se choisissent désormais dans une liste repliable à cases à cocher. Elle rassemble la taxonomie standard et les thèmes déjà présents dans le catalogue. Le bouton « Ajouter » permet d’ajouter un thème personnalisé au livre ; ces thèmes sont ensuite proposés dans le sélecteur et les filtres tant qu’au moins un livre les utilise. Les thèmes personnalisés sont conservés par les scans automatiques, même lorsque les sources externes ne les renvoient pas.
 
+Les thèmes connus sont harmonisés vers un libellé français unique afin d’éviter les doublons de traduction : par exemple, « youth », « young adult », « children », « child » et « enfant » deviennent « Jeunesse » ; « history » devient « Histoire ». La même harmonisation couvre notamment les équivalents anglais de biographie, philosophie, psychologie, poésie, théâtre, bande dessinée, science-fiction et des langues. Elle s’applique à l’affichage, aux filtres, aux statistiques, à la modification des fiches et aux scans automatiques. Les thèmes personnalisés qui ne correspondent pas à ces équivalences restent inchangés.
+
 Le runner installe automatiquement la bibliothèque officielle `google-auth-library` et utilise le fichier WIF créé par l'étape d'authentification GitHub. Aucun Google Cloud CLI n'est nécessaire pendant le scan.
 
 Aucune clé de compte de service ni aucun jeton Google utilisateur ne doivent être ajoutés au dépôt.
