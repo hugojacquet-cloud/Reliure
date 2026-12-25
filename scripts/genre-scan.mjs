@@ -816,6 +816,13 @@ async function runSelfTests() {
   assert.deepEqual(normalizeGenreLabels(["Youth", "Jeunesse", "Children", "Enfant"]), ["Jeunesse"]);
   assert.deepEqual(normalizeGenreLabels(["History", "Histoire"]), ["Histoire"]);
   assert.deepEqual(mapGenreSubjects(["Youth", "Children", "Enfant", "History", "Histoire"]), ["Jeunesse", "Histoire"]);
+  assert.deepEqual(preserveCustomGenreLabels(["Youth", "Enfant", "Chronique familiale"], ["Histoire"]), ["Histoire", "Chronique familiale"]);
+  const aliasRow = Array(41).fill("");
+  aliasRow[0] = "Auteur"; aliasRow[1] = "Titre"; aliasRow[20] = "Youth"; aliasRow[22] = "Jeunesse, Enfant";
+  const aliasBook = sourceRowToBook(aliasRow, "Bibliothèque", 0);
+  assert.deepEqual(aliasBook.genres, ["Jeunesse"]);
+  assert.equal(aliasBook.genre, "Youth");
+  assert.deepEqual(bookValueUpdates(aliasBook, aliasBook.genres).map(item => item.range), ["'Bibliothèque'!D2", "'Bibliothèque'!U2", "'Bibliothèque'!W2"]);
   assert.deepEqual(mapGenreSubjects(["English literature", "Japanese language"]), []);
   assert.deepEqual(mapGenreLanguages(["eng", "jpn"]), ["Anglais", "Japonais"]);
   assert.deepEqual(preserveCustomGenreLabels(["Fantasy", "Chronique familiale", "Anglais"], ["Policier"]), ["Policier", "Chronique familiale"]);
