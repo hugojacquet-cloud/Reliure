@@ -300,7 +300,7 @@ function isDailyGoogleBooksQuota(error) {
   const reason = String(error?.apiReason || "");
   const message = String(error?.apiMessage || error?.message || "");
   return [403, 429].includes(status) &&
-    (/queries\\s+per\\s+day|daily\\s+quota|quota.*per\\s+day|per\\s+day.*quota/i.test(message) ||
+    (/queries\s+per\s+day|daily\s+quota|quota.*per\s+day|per\s+day.*quota/i.test(message) ||
      /dailyLimitExceeded|quotaExceededDaily/i.test(reason));
 }
 
