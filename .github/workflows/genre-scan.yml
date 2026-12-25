@@ -6,12 +6,12 @@ on:
   workflow_dispatch:
     inputs:
       start_position:
-        description: "0 = reprendre le point enregistré ; sinon numéro du prochain livre (1 à N+1)"
+        description: "0 = tous les livres sans marqueur ; sinon position dans la liste des livres sans marqueur (1 à N+1)"
         required: true
         default: "0"
         type: string
       max_books:
-        description: "Nombre maximum de livres pour cette exécution ; 0 = tous les livres restants"
+        description: "Nombre maximum de livres sans marqueur ; 0 = tous les livres sans marqueur restants"
         required: true
         default: "0"
         type: string
@@ -19,11 +19,6 @@ on:
         description: "Simulation sans écrire dans Google Sheets"
         required: true
         default: true
-        type: boolean
-      retry_errors:
-        description: "Reprendre aussi les livres précédemment bloqués en erreur"
-        required: true
-        default: false
         type: boolean
       include_open_library:
         description: "Inclure Open Library (requêtes limitées ; désactivé par défaut)"
@@ -88,7 +83,6 @@ jobs:
           START_POSITION: ${{ inputs.start_position }}
           MAX_BOOKS: ${{ inputs.max_books }}
           DRY_RUN: ${{ inputs.dry_run }}
-          RETRY_ERRORS: ${{ inputs.retry_errors }}
           INCLUDE_OPEN_LIBRARY: ${{ inputs.include_open_library }}
           BATCH_SIZE: "20"
           MAX_RUNTIME_MINUTES: "335"
