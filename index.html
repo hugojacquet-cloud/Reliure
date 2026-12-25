@@ -510,6 +510,32 @@ async function setGenreScanManualPosition(){
 }
 let genreScanSourceAvailability={googleBooks:true,openLibrary:true,bnf:true};
 const GENRE_TAXONOMY=[{label:'Fiction',emoji:'📖'},{label:'Jeunesse',emoji:'🧒'},{label:'Non-fiction',emoji:'🧠'},{label:'Policier',emoji:'🔎'},{label:'Thriller',emoji:'🕵️'},{label:'Science-fiction',emoji:'🚀'},{label:'Fantasy',emoji:'🐉'},{label:'Fantastique',emoji:'✨'},{label:'Horreur',emoji:'👻'},{label:'Romance',emoji:'❤️'},{label:'Roman historique',emoji:'🏛️'},{label:'Histoire',emoji:'📜'},{label:'Biographie',emoji:'👤'},{label:'Philosophie',emoji:'💭'},{label:'Psychologie',emoji:'🧩'},{label:'Poésie',emoji:'🪶'},{label:'Théâtre',emoji:'🎭'},{label:'Bande dessinée',emoji:'💬'},{label:'Manga',emoji:'🎌'},{label:'Français',emoji:'🇫🇷'},{label:'Anglais',emoji:'🇬🇧'},{label:'Espagnol',emoji:'🇪🇸'},{label:'Allemand',emoji:'🇩🇪'},{label:'Italien',emoji:'🇮🇹'},{label:'Japonais',emoji:'🇯🇵'}];
+const GENRE_CANONICAL_ALIASES={
+  'Jeunesse':['youth','child','children','enfant','enfants','kid','kids','juvenile','juvenilia','young adult','young adults','young people','youth literature','youth fiction','youth books',"children's books",'children books',"children's literature",'children literature','juvenile fiction','juvenile literature'],
+  'Histoire':['history','histories'],
+  'Roman historique':['historical fiction','historical novel','historical novels'],
+  'Biographie':['biography','biographies','autobiography','autobiographies','memoir','memoirs'],
+  'Philosophie':['philosophy'],
+  'Psychologie':['psychology'],
+  'Poésie':['poetry','poem','poems'],
+  'Théâtre':['theater','theatre','stage play','stage plays'],
+  'Bande dessinée':['comic','comics','comic book','comic books','graphic novel','graphic novels'],
+  'Science-fiction':['science fiction','sci fi'],
+  'Fantastique':['supernatural fiction','paranormal fiction'],
+  'Horreur':['horror'],
+  'Policier':['mystery','mysteries','detective fiction','crime fiction','crime novel','crime novels','police procedural'],
+  'Non-fiction':['nonfiction','non fictional','nonfictional'],
+  'Français':['french','french language','francais'],
+  'Anglais':['english','english language','anglais'],
+  'Espagnol':['spanish','spanish language','espagnol'],
+  'Allemand':['german','german language','allemand'],
+  'Italien':['italian','italian language','italien'],
+  'Japonais':['japanese','japanese language','japonais']
+};
+const GENRE_ALIAS_LOOKUP=new Map();
+Object.entries(GENRE_CANONICAL_ALIASES).forEach(([canonical,aliases])=>{
+  [canonical,...aliases].forEach(value=>GENRE_ALIAS_LOOKUP.set(genreKey(value),canonical));
+});
 let isbnMatchRunning=false,isbnMatchPaused=false,isbnMatchStopRequested=false,isbnMatchView='proposals',isbnMatchStats={total:0,processed:0,proposed:0,high:0,missing:0,errors:0};
 
 let isbnGroupClassificationRunning=false;
@@ -529,8 +555,9 @@ function mapSourceRows(rows,sheetName){
     const rowNumber=i+2,sourceAuthor=txt(r[0]),sourceTitle=txt(r[1]);
     const author=txt(r[18])||txt(r[4])||sourceAuthor,title=txt(r[17])||txt(r[5])||sourceTitle;
     if(!author&&!title)return null;
-    const genreSource=txt(r[22])||txt(r[7]),genreParts=genreSource.split(/[,;]/).map(x=>x.trim()).filter(Boolean);
-    const genre=txt(r[20])||txt(r[3])||genreParts[0]||'';
+    const genreSource=txt(r[22])||txt(r[7]),rawGenreParts=genreSource.split(/[,;]/).map(x=>x.trim()).filter(Boolean);
+    const genre=canonicalGenreLabel(txt(r[20])||txt(r[3])||rawGenreParts[0]||'');
+    const genreParts=normalizeGenreLabels([genre,...rawGenreParts]);
     const isbn=txt(r[23])||txt(r[8])||txt(r[25])||txt(r[24]);
     const isbn10=txt(r[24])||(isbn.length===10?isbn:'');
     const isbn13=txt(r[25])||(isbn.length===13?isbn:'');
@@ -913,7 +940,7 @@ function renderSidebarGroups(){let host=document.getElementById('sidebar-groups'
 function renderGenreFilter(){
   const host=document.getElementById('genre-filter-options'),selection=document.getElementById('genre-filter-selection');
   if(!host)return;
-  const counts={};books.forEach(book=>(book.genres||[]).forEach(label=>counts[label]=(counts[label]||0)+1));
+  const counts={};books.forEach(book=>bookGenreValues(book).forEach(label=>counts[label]=(counts[label]||0)+1));
   const emojiByLabel=new Map(GENRE_TAXONOMY.map(item=>[item.label,item.emoji]));
   host.innerHTML=getAllGenreLabels().map(label=>'<label class="genre-filter-option"><input type="checkbox" data-genre-filter="'+esc(label)+'" '+(selectedGenreKeys.has(label)?'checked':'')+'><span class="genre-emoji">'+(emojiByLabel.get(label)||'')+'</span><span>'+esc(label)+'</span><span class="genre-count">'+(counts[label]||0)+'</span></label>').join('');
   if(selection)selection.textContent=selectedGenreKeys.size?selectedGenreKeys.size+' catégorie(s) sélectionnée(s)':'Aucun filtre sélectionné';
@@ -932,7 +959,7 @@ function filteredBooks(){
   if(quick==='favorite')arr=arr.filter(b=>b.favorite);else if(quick==='owned')arr=arr.filter(b=>b.sourceSheet==='Bibliothèque'||b.sourceSheet==='A TRIER');else if(quick==='triage')arr=arr.filter(b=>b.sourceSheet==='A TRIER');else if(quick!=='all')arr=arr.filter(b=>(b.status||'unclassified')===quick);
   if(activeGroup)arr=arr.filter(b=>(b.groups||[]).includes(activeGroup));
   if(selectedGenreKeys.size)arr=arr.filter(book=>{
-    const values=new Set(Array.isArray(book.genres)?book.genres:(book.genre?[book.genre]:[]));
+    const values=new Set(bookGenreValues(book));
     return genreFilterMode==='and'?[...selectedGenreKeys].every(label=>values.has(label)):[...selectedGenreKeys].some(label=>values.has(label));
   });
   const format=document.getElementById('format-filter').value,year=document.getElementById('year-filter').value;
@@ -997,12 +1024,12 @@ function coverCreditHtml(book){
   const sourceLink=validGoogleUrl?' · <a href="'+esc(sourceUrl)+'" target="_blank" rel="noopener noreferrer">Voir sur Google Books</a>':'';
   return '<div class="detail-cover-credit">Source de la couverture : '+esc(label||raw)+(book.coverRetrievedAt?' · récupérée le '+esc(book.coverRetrievedAt):'')+sourceLink+'</div>';
 }
-function showDetail(id){let b=books.find(x=>x.id===id);if(!b)return;let genres=(b.genres||[]).slice(0,10).map(g=>`<span class="pill">${esc(g)}</span>`).join(''),coverInfo=coverCreditHtml(b),sourceInfo=(b.sourceTitle||b.sourceAuthor)?`<details class="source-details"><summary>Données d’origine du fichier</summary><p><strong>Titre :</strong> ${esc(b.sourceTitle||'—')}</p><p><strong>Auteur :</strong> ${esc(b.sourceAuthor||'—')}</p><p><strong>Onglet :</strong> ${esc(b.sourceSheet||'Reliure')}</p></details>`:'';document.getElementById('detail-content').innerHTML=`<div class="detail-layout">${coverHTML(b,'detail-cover')}<div class="detail-info"><h2>${esc(b.title)}</h2><div class="detail-author">${esc(b.author||'Auteur non renseigné')}</div><div class="detail-tags"><span class="pill">${statusLabel(b.status)}</span>${b.format?`<span class="pill">${esc(b.format)}</span>`:''}${b.favorite?'<span class="pill">♥ Favori</span>':''}${b.sourceSheet==='A TRIER'?'<span class="pill">À trier</span>':''}</div><div class="detail-facts"><div class="fact"><span>Publication</span><strong>${b.year||'—'}</strong></div><div class="fact"><span>Format</span><strong>${esc(b.format||'—')}</strong></div><div class="fact"><span>ISBN-13</span><strong>${esc(b.isbn13||'—')}</strong></div><div class="fact"><span>ISBN-10</span><strong>${esc(b.isbn10||'—')}</strong></div><div class="fact"><span>Note personnelle</span><strong>${b.rating?'★ '+b.rating+'/5':'Non noté'}</strong></div></div>${genres?`<div class="detail-tags">${genres}</div>`:''}${coverInfo}<div class="detail-notes">${b.notes?esc(b.notes):'<i>Aucune note personnelle pour ce livre.</i>'}</div>${sourceInfo}</div></div><div class="detail-footer"><button class="secondary-btn" id="detail-favorite">${b.favorite?'♥ Retirer des favoris':'♡ Ajouter aux favoris'}</button><button class="primary-btn" id="detail-edit">Modifier</button></div>`;openModal('detail-modal');document.getElementById('detail-edit').onclick=()=>{closeModal('detail-modal');openBookForm(id)};document.getElementById('detail-favorite').onclick=()=>{closeModal('detail-modal');toggleFavorite(id)}}
+function showDetail(id){let b=books.find(x=>x.id===id);if(!b)return;let genres=bookGenreValues(b).slice(0,10).map(g=>`<span class="pill">${esc(g)}</span>`).join(''),coverInfo=coverCreditHtml(b),sourceInfo=(b.sourceTitle||b.sourceAuthor)?`<details class="source-details"><summary>Données d’origine du fichier</summary><p><strong>Titre :</strong> ${esc(b.sourceTitle||'—')}</p><p><strong>Auteur :</strong> ${esc(b.sourceAuthor||'—')}</p><p><strong>Onglet :</strong> ${esc(b.sourceSheet||'Reliure')}</p></details>`:'';document.getElementById('detail-content').innerHTML=`<div class="detail-layout">${coverHTML(b,'detail-cover')}<div class="detail-info"><h2>${esc(b.title)}</h2><div class="detail-author">${esc(b.author||'Auteur non renseigné')}</div><div class="detail-tags"><span class="pill">${statusLabel(b.status)}</span>${b.format?`<span class="pill">${esc(b.format)}</span>`:''}${b.favorite?'<span class="pill">♥ Favori</span>':''}${b.sourceSheet==='A TRIER'?'<span class="pill">À trier</span>':''}</div><div class="detail-facts"><div class="fact"><span>Publication</span><strong>${b.year||'—'}</strong></div><div class="fact"><span>Format</span><strong>${esc(b.format||'—')}</strong></div><div class="fact"><span>ISBN-13</span><strong>${esc(b.isbn13||'—')}</strong></div><div class="fact"><span>ISBN-10</span><strong>${esc(b.isbn10||'—')}</strong></div><div class="fact"><span>Note personnelle</span><strong>${b.rating?'★ '+b.rating+'/5':'Non noté'}</strong></div></div>${genres?`<div class="detail-tags">${genres}</div>`:''}${coverInfo}<div class="detail-notes">${b.notes?esc(b.notes):'<i>Aucune note personnelle pour ce livre.</i>'}</div>${sourceInfo}</div></div><div class="detail-footer"><button class="secondary-btn" id="detail-favorite">${b.favorite?'♥ Retirer des favoris':'♡ Ajouter aux favoris'}</button><button class="primary-btn" id="detail-edit">Modifier</button></div>`;openModal('detail-modal');document.getElementById('detail-edit').onclick=()=>{closeModal('detail-modal');openBookForm(id)};document.getElementById('detail-favorite').onclick=()=>{closeModal('detail-modal');toggleFavorite(id)}}
 function renderGroups(){let host=document.getElementById('groups-container');if(!host)return;host.innerHTML=groups.map(g=>{let bs=books.filter(b=>(b.groups||[]).includes(g.id));return `<article class="group-card" data-open-group="${g.id}"><div class="group-head"><div class="group-symbol" style="color:${g.color};background:${g.color}18">${g.icon}</div><button class="icon-btn" data-edit-group="${g.id}" style="width:29px;height:29px;font-size:13px">···</button></div><h3>${esc(g.name)}</h3><p>${bs.length} livre${bs.length!==1?'s':''} · ${esc(g.description||'Collection personnelle')}</p><div class="group-mini-covers">${bs.slice(0,5).map(b=>`<span style="background:linear-gradient(145deg,${colorFor(b).join(',')})"></span>`).join('')}</div><button class="group-add-books" data-add-to-group="${g.id}" type="button">＋ Ajouter des livres</button></article>`}).join('')+`<article class="group-card add-card" id="new-group-card"><div style="text-align:center"><div class="add-circle">＋</div><strong>Créer un groupe</strong></div></article>`;host.querySelectorAll('[data-open-group]').forEach(el=>el.onclick=()=>{let gid=el.dataset.openGroup;goPage('library');activeGroup=gid;renderBooks();renderSidebarGroups()});host.querySelectorAll('[data-edit-group]').forEach(el=>el.onclick=e=>{e.stopPropagation();openGroupForm(el.dataset.editGroup)});host.querySelectorAll('[data-add-to-group]').forEach(el=>el.onclick=e=>{e.stopPropagation();selectBooksForGroup(el.dataset.addToGroup)});document.getElementById('new-group-card').onclick=()=>openGroupForm()}
 function openGroupForm(id=null){editingGroup=id;let g=id?groups.find(x=>x.id===id):null;document.getElementById('group-modal-title').textContent=g?'Modifier le groupe':'Créer un groupe';document.getElementById('group-id').value=g?.id||'';document.getElementById('group-name').value=g?.name||'';document.getElementById('group-icon').value=g?.icon||'✦';document.getElementById('group-color').value=g?.color||'#78937e';document.getElementById('group-description').value=g?.description||'';document.getElementById('delete-group').style.visibility=g?'visible':'hidden';openModal('group-modal')}
 document.getElementById('group-form').addEventListener('submit',e=>{e.preventDefault();let id=document.getElementById('group-id').value||('g'+Date.now()),g={id,name:document.getElementById('group-name').value.trim(),icon:document.getElementById('group-icon').value,color:document.getElementById('group-color').value,description:document.getElementById('group-description').value.trim()};let exists=groups.some(x=>x.id===id);if(exists)groups=groups.map(x=>x.id===id?g:x);else groups.push(g);groupsDirty=true;if(addSelectionToNewGroup){books.forEach(b=>{if(selectedBookIds.has(b.id)){b.groups=[...(b.groups||[])];if(!b.groups.includes(id)){b.groups.push(id);dirtyBooks.add(b.id)}}});addSelectionToNewGroup=false;selectedBookIds.clear();selectionMode=false;pendingGroupTarget='';}closeModal('group-modal');refresh();toast(exists?'Groupe modifié':'Groupe créé')});
 document.getElementById('delete-group').onclick=()=>{let id=document.getElementById('group-id').value;if(id&&confirm('Supprimer ce groupe ? Les livres associés seront conservés.')){groups=groups.filter(g=>g.id!==id);books.forEach(b=>{if((b.groups||[]).includes(id)){b.groups=(b.groups||[]).filter(x=>x!==id);dirtyBooks.add(b.id)}});groupsDirty=true;activeGroup=null;closeModal('group-modal');refresh();toast('Groupe supprimé')}};
-function renderStats(){let read=books.filter(b=>b.status==='read'),pages=read.reduce((s,b)=>s+(Number(b.pages)||0),0),rated=read.filter(b=>Number(b.rating)>0),avg=rated.length?(rated.reduce((s,b)=>s+Number(b.rating),0)/rated.length).toFixed(1):'—';document.getElementById('year-read-count').textContent=read.length;document.getElementById('total-pages').textContent=pages.toLocaleString('fr-FR');document.getElementById('average-rating').textContent=avg;let genres={};books.forEach(b=>(b.genres||[]).forEach(g=>genres[g]=(genres[g]||0)+1));let sorted=Object.entries(genres).sort((a,b)=>b[1]-a[1]).slice(0,6),max=Math.max(1,...sorted.map(x=>x[1]));document.getElementById('genre-bars').innerHTML=sorted.length?sorted.map(([g,n])=>`<div class="bar-row"><span class="bar-label">${esc(g)}</span><div class="bar-track"><div class="bar-fill" style="width:${n/max*100}%"></div></div><span class="bar-val">${n}</span></div>`).join(''):'<p class="subtitle">Les genres apparaîtront ici lorsqu’ils seront renseignés.</p>';let c=counts(),status=[['À définir',c.unclassified],['À lire',c.toRead],['En cours',c.reading],['Lus',c.read],['Liste d’envies',c.wishlist]],mx=Math.max(1,...status.map(x=>x[1]));document.getElementById('status-bars').innerHTML=status.map(([s,n])=>`<div class="bar-row"><span class="bar-label">${s}</span><div class="bar-track"><div class="bar-fill" style="width:${n/mx*100}%"></div></div><span class="bar-val">${n}</span></div>`).join('');document.getElementById('extra-stats').innerHTML=`<div><div style="font:26px 'Playfair Display'">${groups.length}</div><div style="font-size:10px;color:#92988f">Groupes créés</div></div><div><div style="font:26px 'Playfair Display'">${books.filter(b=>b.favorite).length}</div><div style="font-size:10px;color:#92988f">Favoris</div></div><div><div style="font:26px 'Playfair Display'">${new Set(books.map(b=>b.author).filter(Boolean)).size}</div><div style="font-size:10px;color:#92988f">Auteurs</div></div><div><div style="font:26px 'Playfair Display'">${new Set(books.flatMap(b=>b.genres||[])).size}</div><div style="font-size:10px;color:#92988f">Genres indexés</div></div>`}
+function renderStats(){let read=books.filter(b=>b.status==='read'),pages=read.reduce((s,b)=>s+(Number(b.pages)||0),0),rated=read.filter(b=>Number(b.rating)>0),avg=rated.length?(rated.reduce((s,b)=>s+Number(b.rating),0)/rated.length).toFixed(1):'—';document.getElementById('year-read-count').textContent=read.length;document.getElementById('total-pages').textContent=pages.toLocaleString('fr-FR');document.getElementById('average-rating').textContent=avg;let genres={};books.forEach(b=>bookGenreValues(b).forEach(g=>genres[g]=(genres[g]||0)+1));let sorted=Object.entries(genres).sort((a,b)=>b[1]-a[1]).slice(0,6),max=Math.max(1,...sorted.map(x=>x[1]));document.getElementById('genre-bars').innerHTML=sorted.length?sorted.map(([g,n])=>`<div class="bar-row"><span class="bar-label">${esc(g)}</span><div class="bar-track"><div class="bar-fill" style="width:${n/max*100}%"></div></div><span class="bar-val">${n}</span></div>`).join(''):'<p class="subtitle">Les genres apparaîtront ici lorsqu’ils seront renseignés.</p>';let c=counts(),status=[['À définir',c.unclassified],['À lire',c.toRead],['En cours',c.reading],['Lus',c.read],['Liste d’envies',c.wishlist]],mx=Math.max(1,...status.map(x=>x[1]));document.getElementById('status-bars').innerHTML=status.map(([s,n])=>`<div class="bar-row"><span class="bar-label">${s}</span><div class="bar-track"><div class="bar-fill" style="width:${n/mx*100}%"></div></div><span class="bar-val">${n}</span></div>`).join('');document.getElementById('extra-stats').innerHTML=`<div><div style="font:26px 'Playfair Display'">${groups.length}</div><div style="font-size:10px;color:#92988f">Groupes créés</div></div><div><div style="font:26px 'Playfair Display'">${books.filter(b=>b.favorite).length}</div><div style="font-size:10px;color:#92988f">Favoris</div></div><div><div style="font:26px 'Playfair Display'">${new Set(books.map(b=>b.author).filter(Boolean)).size}</div><div style="font-size:10px;color:#92988f">Auteurs</div></div><div><div style="font:26px 'Playfair Display'">${new Set(books.flatMap(b=>bookGenreValues(b))).size}</div><div style="font-size:10px;color:#92988f">Genres indexés</div></div>`}
 function cleanIsbn(value){return String(value||'').replace(/[\s-]/g,'').toUpperCase();}
 async function imageUrlAvailable(url,timeoutMs=4500){
   return new Promise(resolve=>{
@@ -1134,11 +1161,14 @@ function genreKey(value){
   return String(value||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLocaleLowerCase('fr-FR').replace(/&/g,' et ').replace(/[^a-z0-9]/g,'');
 }
 
+function canonicalGenreLabel(value){
+  const label=String(value||'').trim().replace(/\s+/g,' '),key=genreKey(label);
+  return GENRE_ALIAS_LOOKUP.get(key)||label;
+}
 function normalizeGenreLabels(values){
   const found=new Set(),result=[];
   (values||[]).forEach(value=>{
-    const label=String(value||'').trim().replace(/\\s+/g,' ');
-    const key=genreKey(label);
+    const label=canonicalGenreLabel(value),key=genreKey(label);
     if(label&&key&&!found.has(key)){found.add(key);result.push(label);}
   });
   return result;
@@ -1197,6 +1227,8 @@ function mapGenreSubject(value){
   const subject=matchText(value);
   if(!subject)return [];
   const labels=new Set();
+  const canonical=canonicalGenreLabel(value);
+  if(GENRE_TAXONOMY.some(item=>item.label===canonical))labels.add(canonical);
   const has=(pattern)=>pattern.test(subject);
   const nonFiction=has(/\bnon fiction(?:al)?\b/);
   const historicalFiction=has(/\bhistorical fiction\b|\bhistorical novels?\b|\broman historique\b/);
