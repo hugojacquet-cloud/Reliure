@@ -1301,7 +1301,7 @@ function preserveCustomGenreLabels(existing,generated){
 function rawGenresForBook(book){
   const values=Array.isArray(book.genres)&&book.genres.length?book.genres.slice():String(book.genreSource||'').split(/[,;]/);
   if(book.genre)values.unshift(book.genre);
-  return [...new Set(values.map(value=>String(value||'').trim()).filter(Boolean))];
+  return normalizeGenreLabels(values.map(value=>String(value||'').trim()).filter(Boolean));
 }
 function getGenreScanSources(){
   try{return Object.assign({},DEFAULT_GENRE_SCAN_SOURCES,JSON.parse(localStorage.getItem(GENRE_SCAN_SOURCE_STORAGE)||'{}'));}
