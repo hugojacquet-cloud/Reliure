@@ -517,6 +517,8 @@ const GENRE_TAXONOMY_META_KEY="__genre_taxonomy_v1";
 let activeGenreLabels=GENRE_TAXONOMY.map(item=>item.label);
 let activeGenreParents={...GENRE_PARENT_BY_CHILD};
 let genreAliasOverrides={};
+let genreTaxonomyNeedsSync=false;
+let genreTaxonomyPreviousParents={...GENRE_PARENT_BY_CHILD};
 let genreManagerDraftRows=[];
 const GENRE_ALIAS_LOOKUP=new Map();
 Object.entries(GENRE_CANONICAL_ALIASES).forEach(([canonical,aliases])=>{
@@ -1176,6 +1178,8 @@ function applyGenreTaxonomyConfig(config){
     if(Array.isArray(config.labels)&&config.labels.length)activeGenreLabels=[...new Set(config.labels.map(value=>String(value||'').trim()).filter(Boolean))];
     if(config.parents&&typeof config.parents==='object'&&!Array.isArray(config.parents))activeGenreParents={...config.parents};
     if(config.aliases&&typeof config.aliases==='object'&&!Array.isArray(config.aliases))genreAliasOverrides={...config.aliases};
+    genreTaxonomyNeedsSync=!!config.needsSync;
+    genreTaxonomyPreviousParents=config.previousParents&&typeof config.previousParents==='object'?{...config.previousParents}:{...activeGenreParents};
   }
 }
 function normalizeGenreLabels(values){
@@ -1246,9 +1250,12 @@ function currentGenreManagerRows(){
 function renderGenreManagerRows(rows){
   const host=document.getElementById('genre-manager-rows');
   if(!host)return;
-  const roots=rows.filter(row=>!row.parent).map(row=>row.label).filter(Boolean);
+  const rootRows=rows.filter(row=>!row.parent&&row.label);
+  const roots=rootRows.map(row=>row.label);
+  const rootByOldName=new Map(rootRows.map(row=>[genreKey(row.original||row.label),row.label]));
   host.innerHTML=rows.map((row,index)=>{
-    const parentOptions='<option value="">Catégorie principale</option>'+roots.filter(parent=>genreKey(parent)!==genreKey(row.label)).map(parent=>'<option value="'+esc(parent)+'" '+(genreKey(parent)===genreKey(row.parent)?'selected':'')+'>'+esc(parent)+'</option>').join('');
+    const selectedParent=row.parent?(rootByOldName.get(genreKey(row.parent))||row.parent):'';
+    const parentOptions='<option value="">Catégorie principale</option>'+roots.filter(parent=>genreKey(parent)!==genreKey(row.label)).map(parent=>'<option value="'+esc(parent)+'" '+(genreKey(parent)===genreKey(selectedParent)?'selected':'')+'>'+esc(parent)+'</option>').join('');
     return '<div class="genre-manager-row '+(!row.parent?'parent-row':'')+'" data-original="'+esc(row.original||'')+'"><input type="text" maxlength="80" data-genre-manager-label value="'+esc(row.label)+'" aria-label="Nom du genre '+(index+1)+'"><select data-genre-manager-parent aria-label="Catégorie parente">'+parentOptions+'</select></div>';
   }).join('');
 }
@@ -1300,7 +1307,7 @@ async function saveGenreManager(event){
     nextParents[row.label]=parent;
   }
   const snapshots=books.map(book=>({book,values:bookGenreValues(book),primary:book.genre||''}));
-  const oldParents={...activeGenreParents};
+  const oldParents=genreTaxonomyNeedsSync?{...genreTaxonomyPreviousParents}:{...activeGenreParents};
   const nextAliases={...genreAliasOverrides};
   rows.forEach(row=>{
     if(!row.original||genreKey(row.original)===genreKey(row.label))return;
@@ -1311,8 +1318,8 @@ async function saveGenreManager(event){
     }
     Object.keys(nextAliases).forEach(key=>{if(genreKey(nextAliases[key])===oldKey)nextAliases[key]=row.label;});
   });
-  const nextConfig={version:1,labels:nextLabels,parents:nextParents,aliases:nextAliases,updatedAt:new Date().toISOString()};
-  const changed=JSON.stringify({labels:activeGenreLabels,parents:activeGenreParents,aliases:genreAliasOverrides})!==JSON.stringify({labels:nextLabels,parents:nextParents,aliases:nextAliases});
+  const nextConfig={version:1,labels:nextLabels,parents:nextParents,aliases:nextAliases,previousParents:oldParents,needsSync:true,updatedAt:new Date().toISOString()};
+  const changed=genreTaxonomyNeedsSync||JSON.stringify({labels:activeGenreLabels,parents:activeGenreParents,aliases:genreAliasOverrides})!==JSON.stringify({labels:nextLabels,parents:nextParents,aliases:nextAliases});
   if(!changed){closeModal('genre-manager-modal');toast('Aucune modification de la taxonomie.');return;}
   if(!confirm('Appliquer cette taxonomie à '+books.length.toLocaleString('fr-FR')+' livres ? Les champs genre et sous-genre de Google Sheets seront réécrits.'))return;
   if(!accessToken||!metaSheetReady){status.className='genre-manager-status error';status.textContent='Connexion Google Sheets requise.';return;}
@@ -1361,6 +1368,9 @@ async function saveGenreManager(event){
       status.textContent='Mise à jour des livres : '+done.toLocaleString('fr-FR')+' / '+writeBooks.length.toLocaleString('fr-FR')+' champs enregistrés ('+Math.ceil((offset+chunk.length)/chunkSize)+'/'+totalChunks+').';
     }
     for(const book of appendBooks)await persistBook(book);
+    const completedConfig={...nextConfig,previousParents:{...nextParents},needsSync:false,updatedAt:new Date().toISOString()};
+    await upsertMeta(GENRE_TAXONOMY_META_KEY,JSON.stringify(completedConfig));
+    genreTaxonomyNeedsSync=false;genreTaxonomyPreviousParents={...nextParents};
     selectedGenreKeys=new Set([...selectedGenreKeys].map(value=>resolveName(value)));
     updateCounts();renderSidebarGroups();renderBooks();renderGroups();
     status.className='genre-manager-status success';status.textContent='Taxonomie et '+books.length.toLocaleString('fr-FR')+' livres mis à jour.';
