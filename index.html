@@ -89,6 +89,7 @@
 @media(max-width:560px){.isbn-match-filter button{flex:1 1 42%;}}
 
 .genre-filter-panel{background:var(--paper);border:1px solid var(--line);border-radius:14px;padding:13px 15px;margin:-5px 0 16px}.genre-filter-heading{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:10px}.genre-filter-heading strong{font-size:12px}.genre-filter-heading>span{font-size:10px;color:#8b9389}.genre-filter-mode{display:flex;gap:4px;margin-left:auto;background:#eff0e9;border-radius:9px;padding:3px}.genre-filter-mode button{border:0;background:transparent;color:#737b72;border-radius:7px;padding:6px 9px;font-size:10px;font-weight:600}.genre-filter-mode button.active{background:#fffefa;color:var(--green);box-shadow:0 1px 4px #00000012}.genre-filter-options{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:7px}.genre-filter-option{display:flex;align-items:center;gap:6px;background:#f5f5ef;border-radius:8px;padding:7px 8px;min-width:0;font-size:10px;color:#566257;cursor:pointer}.genre-filter-option input{accent-color:var(--green);margin:0;flex:none}.genre-filter-option .genre-emoji{font-size:13px}.genre-filter-option .genre-count{margin-left:auto;color:#9aa096;font-size:9px}.genre-source-options{display:flex;gap:12px;flex-wrap:wrap;margin:13px 0}.genre-source-options .maintenance-check{margin:0}.genre-checkpoint-controls{display:flex;align-items:end;gap:10px;flex-wrap:wrap;margin:12px 0}.genre-position-label{display:flex;align-items:center;gap:8px;font-size:11px;color:#687168}.genre-position-label input{width:88px;padding:8px 9px;border:1px solid var(--line);border-radius:8px;background:var(--paper);color:var(--ink)}.genre-checkpoint-controls>span{font-size:10px;color:#92978f;flex-basis:100%}.genre-filter-option:has(input:checked){background:#e8efe8;color:var(--green);font-weight:700}@media(max-width:1050px){.genre-filter-options{grid-template-columns:repeat(4,minmax(0,1fr))}}@media(max-width:700px){.genre-filter-options{grid-template-columns:repeat(2,minmax(0,1fr))}.genre-filter-heading{align-items:flex-start}.genre-filter-mode{margin-left:0;width:100%}.genre-filter-mode button{flex:1}}
+.book-genre-picker{width:100%;position:relative}.book-genre-picker>summary{list-style:none;cursor:pointer;border:1px solid #e5e6de;background:#fffefa;border-radius:9px;padding:11px;color:#59665d;font-size:12px;min-height:40px}.book-genre-picker>summary::-webkit-details-marker{display:none}.book-genre-picker>summary:after{content:"▾";float:right;color:#7c887e}.book-genre-picker[open]>summary:after{content:"▴"}.book-genre-panel{margin-top:7px;padding:10px;border:1px solid #e5e6de;border-radius:11px;background:#fffefa;max-height:285px;overflow:auto;box-shadow:0 6px 18px #252d2910}.book-genre-options{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px 8px}.book-genre-option{display:flex;align-items:center;gap:7px;padding:7px 8px;border-radius:7px;background:#f5f5ef;font-size:11px;color:#59645b;min-width:0}.book-genre-option input{width:auto;flex:none;accent-color:var(--green)}.book-genre-option span{overflow-wrap:anywhere}.book-genre-add-row{display:flex;gap:7px;margin-top:10px;padding-top:10px;border-top:1px solid #efeee8}.book-genre-add-row input{min-width:0;flex:1}.book-genre-add-row button{white-space:nowrap}.genre-picker-hint{margin:8px 2px 0;color:#8b9389;font-size:10px;line-height:1.45}@media(max-width:600px){.book-genre-options{grid-template-columns:1fr}.book-genre-add-row{align-items:stretch}.book-genre-add-row button{padding-left:10px;padding-right:10px}}
 </style>
 </head>
 <body>
@@ -251,7 +252,7 @@
   <div class="field full"><label for="book-title">TITRE *</label><input id="book-title" required placeholder="Titre du livre"></div>
   <div class="field"><label for="book-author">AUTEUR *</label><input id="book-author" required placeholder="Prénom Nom"></div>
   <div class="field"><label for="book-isbn">ISBN</label><div class="isbn-actions"><input id="book-isbn" placeholder="978…"><button type="button" class="secondary-btn" id="lookup-isbn">Rechercher</button><button type="button" class="secondary-btn" id="scan-isbn">Scanner</button><button type="button" class="secondary-btn" id="search-cover-web">Recherche web</button></div></div><div class="field full"><label for="book-cover">URL DE LA COUVERTURE (facultatif)</label><input id="book-cover" type="url" placeholder="https://…"></div>
-  <div class="field"><label for="book-genre">GENRES / THÈMES (séparés par virgule)</label><input id="book-genre" list="genre-options" placeholder="Fiction, Jeunesse, Français…"><datalist id="genre-options"><option>Fiction</option><option>Jeunesse</option><option>Non-fiction</option><option>Policier</option><option>Thriller</option><option>Science-fiction</option><option>Fantasy</option><option>Fantastique</option><option>Horreur</option><option>Romance</option><option>Roman historique</option><option>Histoire</option><option>Biographie</option><option>Philosophie</option><option>Psychologie</option><option>Poésie</option><option>Théâtre</option><option>Bande dessinée</option><option>Manga</option><option>Français</option><option>Anglais</option><option>Espagnol</option></datalist></div>
+  <div class="field full"><label>GENRES / THÈMES</label><details class="book-genre-picker" id="book-genre-picker"><summary id="book-genre-summary">Sélectionner des thèmes</summary><div class="book-genre-panel"><div class="book-genre-options" id="book-genre-checks"></div><div class="book-genre-add-row"><input id="book-genre-new" type="text" maxlength="60" placeholder="Nouveau thème"><button type="button" class="secondary-btn" id="book-genre-add">Ajouter</button></div><p class="genre-picker-hint">Coche un ou plusieurs thèmes. Les thèmes personnalisés ajoutés ici seront enregistrés avec ce livre et réapparaîtront dans les listes du catalogue.</p></div></details></div>
   <div class="field"><label for="book-format">FORMAT</label><select id="book-format"><option>EPUB</option><option>PDF</option><option>Broché</option><option>Poche</option><option>Relié</option><option>Numérique</option><option>Audio</option><option>Physique</option></select></div>
   <div class="field"><label for="book-year">ANNÉE DE PUBLICATION</label><input id="book-year" type="number" min="0" max="2100" placeholder="2024"></div>
   <div class="field"><label for="book-pages">NOMBRE DE PAGES</label><input id="book-pages" type="number" min="0" placeholder="320"></div>
@@ -913,7 +914,8 @@ function renderGenreFilter(){
   const host=document.getElementById('genre-filter-options'),selection=document.getElementById('genre-filter-selection');
   if(!host)return;
   const counts={};books.forEach(book=>(book.genres||[]).forEach(label=>counts[label]=(counts[label]||0)+1));
-  host.innerHTML=GENRE_TAXONOMY.map(item=>'<label class="genre-filter-option"><input type="checkbox" data-genre-filter="'+esc(item.label)+'" '+(selectedGenreKeys.has(item.label)?'checked':'')+'><span class="genre-emoji">'+item.emoji+'</span><span>'+esc(item.label)+'</span><span class="genre-count">'+(counts[item.label]||0)+'</span></label>').join('');
+  const emojiByLabel=new Map(GENRE_TAXONOMY.map(item=>[item.label,item.emoji]));
+  host.innerHTML=getAllGenreLabels().map(label=>'<label class="genre-filter-option"><input type="checkbox" data-genre-filter="'+esc(label)+'" '+(selectedGenreKeys.has(label)?'checked':'')+'><span class="genre-emoji">'+(emojiByLabel.get(label)||'')+'</span><span>'+esc(label)+'</span><span class="genre-count">'+(counts[label]||0)+'</span></label>').join('');
   if(selection)selection.textContent=selectedGenreKeys.size?selectedGenreKeys.size+' catégorie(s) sélectionnée(s)':'Aucun filtre sélectionné';
   document.querySelectorAll('[data-genre-mode]').forEach(button=>button.classList.toggle('active',button.dataset.genreMode===genreFilterMode));
 }
@@ -983,8 +985,8 @@ function openModal(id){document.getElementById(id).classList.add('open')}functio
 function toast(msg){let t=document.getElementById('toast');t.textContent=msg;t.classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>t.classList.remove('show'),2300)}
 function refresh(){save();updateCounts();renderSidebarGroups();renderBooks();renderGroups()}
 function renderGroupChecks(selected=[]){let host=document.getElementById('book-group-checks');host.innerHTML=groups.length?groups.map(g=>`<label class="group-check"><input type="checkbox" value="${g.id}" ${selected.includes(g.id)?'checked':''}> <span style="color:${g.color}">${g.icon}</span>${esc(g.name)}</label>`).join(''):'<span style="font-size:10px;color:#999">Aucun groupe créé pour le moment.</span>'}
-function openBookForm(id=null){editingBook=id;let b=id?books.find(x=>x.id===id):null;document.getElementById('book-modal-title').textContent=b?'Modifier le livre':'Ajouter un livre';document.getElementById('book-id').value=b?.id||'';['title','author','isbn','year','pages','notes','acquired'].forEach(k=>document.getElementById('book-'+k).value=b?.[k]??'');document.getElementById('book-genre').value=(b?.genres||[]).join(', ')||b?.genre||'';document.getElementById('book-isbn').dataset.publisher='';const formatEl=document.getElementById('book-format'),currentFormat=b?.format||'Physique';if(currentFormat&&!Array.from(formatEl.options).some(o=>o.value===currentFormat)){const opt=document.createElement('option');opt.value=currentFormat;opt.textContent=currentFormat;formatEl.appendChild(opt);}formatEl.value=currentFormat;const coverInput=document.getElementById('book-cover');coverInput.value=b?.cover||'';coverInput.dataset.source=b?.coverSource||'';coverInput.dataset.retrievedAt=b?.coverRetrievedAt||'';document.getElementById('book-status').value=b?.status||'unclassified';document.getElementById('book-rating').value=b?.rating||'';document.getElementById('book-favorite').checked=!!b?.favorite;document.getElementById('delete-book').style.visibility=b?'visible':'hidden';renderGroupChecks(b?.groups||[]);openModal('book-modal')}
-document.getElementById('book-form').addEventListener('submit',e=>{e.preventDefault();let id=document.getElementById('book-id').value||('b'+Date.now()),existing=books.find(b=>b.id===id),genreText=document.getElementById('book-genre').value.trim(),genres=mapGenreSubjects(genreText.split(/[;,]/));let data={...(existing||{}),id,title:document.getElementById('book-title').value.trim(),author:document.getElementById('book-author').value.trim(),isbn:document.getElementById('book-isbn').value.trim(),genre:genres[0]||'',genres,genreSource:genres.join(', '),format:document.getElementById('book-format').value,cover:document.getElementById('book-cover').value.trim(),coverSource:document.getElementById('book-cover').dataset.source||'',coverRetrievedAt:document.getElementById('book-cover').dataset.retrievedAt||'',year:Number(document.getElementById('book-year').value)||'',pages:Number(document.getElementById('book-pages').value)||'',status:document.getElementById('book-status').value,rating:document.getElementById('book-rating').value?Number(document.getElementById('book-rating').value):'',favorite:document.getElementById('book-favorite').checked,groups:[...document.querySelectorAll('#book-group-checks input:checked')].map(x=>x.value),notes:document.getElementById('book-notes').value.trim(),acquired:document.getElementById('book-acquired').value,added:existing?.added||Date.now(),sourceSheet:existing?.sourceSheet||'Reliure',custom:existing?.custom||!existing};if(existing)books=books.map(x=>x.id===id?data:x);else books.unshift(data);dirtyBooks.add(id);closeModal('book-modal');currentPage=1;refresh();toast(existing?'Livre mis à jour':'Livre ajouté à votre bibliothèque')});
+function openBookForm(id=null){editingBook=id;let b=id?books.find(x=>x.id===id):null;document.getElementById('book-modal-title').textContent=b?'Modifier le livre':'Ajouter un livre';document.getElementById('book-id').value=b?.id||'';['title','author','isbn','year','pages','notes','acquired'].forEach(k=>document.getElementById('book-'+k).value=b?.[k]??'');renderBookGenreChecks(bookGenreValues(b));document.getElementById('book-genre-picker').open=false;document.getElementById('book-genre-new').value='';document.getElementById('book-isbn').dataset.publisher='';const formatEl=document.getElementById('book-format'),currentFormat=b?.format||'Physique';if(currentFormat&&!Array.from(formatEl.options).some(o=>o.value===currentFormat)){const opt=document.createElement('option');opt.value=currentFormat;opt.textContent=currentFormat;formatEl.appendChild(opt);}formatEl.value=currentFormat;const coverInput=document.getElementById('book-cover');coverInput.value=b?.cover||'';coverInput.dataset.source=b?.coverSource||'';coverInput.dataset.retrievedAt=b?.coverRetrievedAt||'';document.getElementById('book-status').value=b?.status||'unclassified';document.getElementById('book-rating').value=b?.rating||'';document.getElementById('book-favorite').checked=!!b?.favorite;document.getElementById('delete-book').style.visibility=b?'visible':'hidden';renderGroupChecks(b?.groups||[]);openModal('book-modal')}
+document.getElementById('book-form').addEventListener('submit',e=>{e.preventDefault();let id=document.getElementById('book-id').value||('b'+Date.now()),existing=books.find(b=>b.id===id),genres=getSelectedBookGenres(),primaryGenre=genres.find(value=>existing?.genre&&genreKey(value)===genreKey(existing.genre))||genres[0]||'';let data={...(existing||{}),id,title:document.getElementById('book-title').value.trim(),author:document.getElementById('book-author').value.trim(),isbn:document.getElementById('book-isbn').value.trim(),genre:primaryGenre,genres,genreSource:genres.join(', '),format:document.getElementById('book-format').value,cover:document.getElementById('book-cover').value.trim(),coverSource:document.getElementById('book-cover').dataset.source||'',coverRetrievedAt:document.getElementById('book-cover').dataset.retrievedAt||'',year:Number(document.getElementById('book-year').value)||'',pages:Number(document.getElementById('book-pages').value)||'',status:document.getElementById('book-status').value,rating:document.getElementById('book-rating').value?Number(document.getElementById('book-rating').value):'',favorite:document.getElementById('book-favorite').checked,groups:[...document.querySelectorAll('#book-group-checks input:checked')].map(x=>x.value),notes:document.getElementById('book-notes').value.trim(),acquired:document.getElementById('book-acquired').value,added:existing?.added||Date.now(),sourceSheet:existing?.sourceSheet||'Reliure',custom:existing?.custom||!existing};if(existing)books=books.map(x=>x.id===id?data:x);else books.unshift(data);dirtyBooks.add(id);closeModal('book-modal');currentPage=1;refresh();toast(existing?'Livre mis à jour':'Livre ajouté à votre bibliothèque')});
 document.getElementById('delete-book').onclick=()=>{let id=document.getElementById('book-id').value;const book=books.find(b=>b.id===id);if(book&&confirm('Cette action supprimera définitivement la ligne de ce livre dans l’onglet « '+book.sourceSheet+' » du classeur Google Sheets. Continuer ?')){deletedBooks.set(id,book);books=books.filter(b=>b.id!==id);dirtyBooks.delete(id);closeModal('book-modal');refresh();toast('Suppression définitive demandée')}};
 function toggleFavorite(id){let b=books.find(x=>x.id===id);if(!b)return;b.favorite=!b.favorite;dirtyBooks.add(id);refresh();toast(b.favorite?'Ajouté aux favoris':'Retiré des favoris')}
 function coverCreditHtml(book){
@@ -1112,10 +1114,12 @@ async function lookupIsbn(value){
       toast(data.cover?'Couverture trouvée via '+data.cover.source+'. Complétez le titre et l’auteur.':'ISBN reconnu, mais aucune fiche ni couverture trouvée. Complétez les informations ou utilisez Recherche web.');
       return;
     }
-    for(const [field,key] of [['title','title'],['author','author'],['year','year'],['pages','pages'],['genre','genre']]){
+    for(const [field,key] of [['title','title'],['author','author'],['year','year'],['pages','pages']]){
       const el=document.getElementById('book-'+field);
       if(el&&data[key]&&!el.value)el.value=data[key];
     }
+    const suggestedGenres=mapGenreSubjects(String(data.genre||'').split(/[;,]/));
+    if(suggestedGenres.length)renderBookGenreChecks([...getSelectedBookGenres(),...suggestedGenres]);
     toast('Fiche trouvée : '+data.title+(data.cover?' · couverture via '+data.cover.source:' · aucune couverture trouvée, utilisez Recherche web'));
   }catch(err){
     toast('Recherche ISBN impossible : '+err.message);
@@ -1128,6 +1132,66 @@ async function lookupIsbn(value){
 function sleep(ms){return new Promise(resolve=>setTimeout(resolve,ms));}
 function genreKey(value){
   return String(value||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLocaleLowerCase('fr-FR').replace(/&/g,' et ').replace(/[^a-z0-9]/g,'');
+}
+
+function normalizeGenreLabels(values){
+  const found=new Set(),result=[];
+  (values||[]).forEach(value=>{
+    const label=String(value||'').trim().replace(/\\s+/g,' ');
+    const key=genreKey(label);
+    if(label&&key&&!found.has(key)){found.add(key);result.push(label);}
+  });
+  return result;
+}
+function bookGenreValues(book){
+  if(!book)return [];
+  const stored=Array.isArray(book.genres)&&book.genres.length
+    ?book.genres
+    :String(book.genreSource||'').split(/[,;]/);
+  return normalizeGenreLabels([...stored,book.genre||'']);
+}
+function getAllGenreLabels(extra=[]){
+  const builtins=GENRE_TAXONOMY.map(item=>item.label);
+  const known=new Set(builtins.map(genreKey)),custom=new Map();
+  const collect=value=>{
+    const label=String(value||'').trim().replace(/\\s+/g,' '),key=genreKey(label);
+    if(label&&key&&!known.has(key)&&!custom.has(key))custom.set(key,label);
+  };
+  books.forEach(book=>bookGenreValues(book).forEach(collect));
+  (extra||[]).forEach(collect);
+  return [...builtins,...[...custom.values()].sort((a,b)=>a.localeCompare(b,'fr',{sensitivity:'base'}))];
+}
+function getSelectedBookGenres(){
+  return normalizeGenreLabels([...document.querySelectorAll('#book-genre-checks input:checked')].map(input=>input.value));
+}
+function updateBookGenreSummary(){
+  const summary=document.getElementById('book-genre-summary');
+  if(!summary)return;
+  const selected=getSelectedBookGenres();
+  summary.textContent=selected.length
+    ?selected.length+' thème(s) · '+selected.slice(0,3).join(', ')+(selected.length>3?'…':'')
+    :'Sélectionner des thèmes';
+}
+function renderBookGenreChecks(selected=[]){
+  const host=document.getElementById('book-genre-checks');
+  if(!host)return;
+  const selectedValues=normalizeGenreLabels(selected),selectedKeys=new Set(selectedValues.map(genreKey));
+  host.innerHTML=getAllGenreLabels(selectedValues).map(label=>{
+    const emoji=GENRE_TAXONOMY.find(item=>item.label===label)?.emoji||'';
+    return '<label class="book-genre-option"><input type="checkbox" value="'+esc(label)+'" '+(selectedKeys.has(genreKey(label))?'checked':'')+'><span>'+(emoji?emoji+' ':'')+esc(label)+'</span></label>';
+  }).join('');
+  updateBookGenreSummary();
+}
+function addBookGenreOption(){
+  const input=document.getElementById('book-genre-new'),label=String(input?.value||'').trim().replace(/\\s+/g,' ');
+  if(!label){toast('Saisis un nom de thème.');return;}
+  if(/[,;]/.test(label)){toast('Le nom d’un thème ne peut pas contenir de virgule ou de point-virgule.');return;}
+  const selected=getSelectedBookGenres();
+  if(selected.some(value=>genreKey(value)===genreKey(label))){toast('Ce thème est déjà sélectionné.');return;}
+  selected.push(label);
+  renderBookGenreChecks(selected);
+  document.getElementById('book-genre-picker').open=true;
+  input.value='';
 }
 function mapGenreSubject(value){
   const subject=matchText(value);
@@ -3142,6 +3206,9 @@ document.getElementById('isbn-match-retry').onchange=renderIsbnMatchSummary;
 document.getElementById('maintenance-retry-save').onclick=retryMaintenanceSave;
 document.getElementById('book-isbn').addEventListener('input',e=>{e.target.dataset.publisher='';});
 document.getElementById('book-cover').addEventListener('input',e=>{e.target.dataset.source='Saisie manuelle';e.target.dataset.retrievedAt='';});
+document.getElementById('book-genre-checks').addEventListener('change',updateBookGenreSummary);
+document.getElementById('book-genre-add').onclick=addBookGenreOption;
+document.getElementById('book-genre-new').addEventListener('keydown',event=>{if(event.key==='Enter'){event.preventDefault();addBookGenreOption();}});
 document.getElementById('scan-isbn').onclick=startBarcodeScanner;
 document.getElementById('stop-scanner').onclick=stopBarcodeScanner;
 document.getElementById('scanner-manual').onclick=()=>{stopBarcodeScanner();closeModal('scanner-modal');document.getElementById('book-isbn').focus()};
