@@ -2997,6 +2997,55 @@ async function refreshBookSummary(){
   }catch(error){toast('Actualisation du résumé impossible : '+(error?.message||error));}
   finally{if(button){button.disabled=false;button.textContent='Résumé';}}
 }
+async function refreshBookThemes(){
+  const button=document.getElementById('book-refresh-themes');
+  const title=document.getElementById('book-title').value.trim();
+  const author=document.getElementById('book-author').value.trim();
+  if(!title||!author){toast('Renseigne le titre et l’auteur avant de rechercher les thèmes.');return;}
+  if(genreScanRunning){toast('Le scan global des genres est en cours. Réessaie après sa fin.');return;}
+  const storedSources=getGenreScanSources();
+  const sources={googleBooks:!!storedSources.googleBooks&&!!getGoogleBooksApiKey(),openLibrary:!!storedSources.openLibrary,bnf:!!storedSources.bnf};
+  if(storedSources.googleBooks&&!getGoogleBooksApiKey())toast('Google Books sera ignoré : aucune clé API n’est configurée.');
+  if(!sources.googleBooks&&!sources.openLibrary&&!sources.bnf){toast('Aucune source de thèmes active. Vérifie les sources dans « Reclassifier tous les genres ».');return;}
+  const currentIsbn=cleanIsbn(document.getElementById('book-isbn').value);
+  const queryBook={...books.find(book=>book.id===document.getElementById('book-id').value),title,author,
+    isbn:currentIsbn||books.find(book=>book.id===document.getElementById('book-id').value)?.isbn||'',
+    isbn10:/^\d{9}[\dX]$/.test(currentIsbn)?currentIsbn:(books.find(book=>book.id===document.getElementById('book-id').value)?.isbn10||''),
+    isbn13:/^\d{13}$/.test(currentIsbn)?currentIsbn:(/^\d{9}[\dX]$/.test(currentIsbn)?isbn10To13(currentIsbn):(books.find(book=>book.id===document.getElementById('book-id').value)?.isbn13||''))
+  };
+  if(!queryBook.id){toast('Livre introuvable dans la bibliothèque.');return;}
+  const originalLabel=button?.textContent||'Thèmes';
+  if(button){button.disabled=true;button.textContent='Recherche…';}
+  try{
+    const tasks=[];
+    if(sources.googleBooks)tasks.push(['Google Books',()=>searchGoogleBookGenreSubjects(queryBook)]);
+    if(sources.openLibrary)tasks.push(['Open Library',()=>searchOpenLibraryGenreSubjects(queryBook)]);
+    if(sources.bnf)tasks.push(['BnF',()=>searchBnfGenreSubjects(queryBook)]);
+    const outcomes=await Promise.all(tasks.map(async([source,lookup])=>{
+      try{return {source,success:true,result:await lookup(),error:''};}
+      catch(error){return {source,success:false,result:null,error:String(error?.message||error)};}
+    }));
+    const successful=outcomes.filter(item=>item.success);
+    const matched=successful.filter(item=>item.result?.matched);
+    const errors=outcomes.filter(item=>item.error);
+    if(!successful.length){toast('Recherche des thèmes impossible : '+errors.map(item=>item.source+' — '+item.error).join(' ; ').slice(0,320));return;}
+    if(!matched.length){toast('Aucune notice suffisamment fiable trouvée. Les thèmes actuels sont conservés.'+(errors.length?' Sources en erreur : '+errors.map(item=>item.source).join(', ')+'.':''));return;}
+    const tagged=matched.map(item=>({...item,mapped:mapGenreSubjects(item.result.subjects||[])})).filter(item=>item.mapped.length);
+    const exactTagged=tagged.filter(item=>item.result.exactIsbn);
+    const subjectChoice=[...(exactTagged.length?exactTagged:tagged)].sort((a,b)=>b.mapped.length-a.mapped.length||(b.result.subjects||[]).length-(a.result.subjects||[]).length)[0]||null;
+    const languageChoice=matched.find(item=>Array.isArray(item.result.originalLanguage)&&item.result.originalLanguage.length===1);
+    const languageValues=languageChoice?languageChoice.result.originalLanguage:[];
+    const generated=[...new Set([...mapGenreSubjects(subjectChoice?.result.subjects||[]),...mapGenreLanguages(languageValues)])];
+    if(!generated.length){toast('Des notices ont été trouvées, mais aucun thème reconnu par la taxonomie. Les thèmes actuels sont conservés.');return;}
+    const currentThemes=getSelectedBookGenres();
+    const refreshedThemes=preserveCustomGenreLabels(currentThemes,generated);
+    renderBookGenreChecks(refreshedThemes);
+    document.getElementById('book-genre-picker').open=true;
+    const sourceNames=[...new Set(matched.map(item=>item.source))].join(', ');
+    toast('Thèmes actualisés depuis '+sourceNames+' : '+generated.join(', ')+(errors.length?' · recherche partielle':'')+'. Clique sur Enregistrer pour conserver les changements.');
+  }catch(error){toast('Actualisation des thèmes impossible : '+(error?.message||error));}
+  finally{if(button){button.disabled=false;button.textContent=originalLabel;}}
+}
 async function runBookSummaryScan(){
   if(summaryScanRunning){if(summaryScanPaused){summaryScanPaused=false;renderSummaryScanProgress();}return;}
   if(!accessToken||!metaSheetReady||!books.length){toast('Connecte-toi à Google Sheets avant de lancer le scan.');return;}
