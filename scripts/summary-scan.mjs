@@ -34,6 +34,7 @@ let googleBooksKeyIndex = 0;
 const googleBooksQuotaKeys = new Set();
 let nextOpenLibraryAt = 0;
 let nextBnfAt = 0;
+const catalogueColumnCounts = new Map();
 
 function log(message) {
   console.log(new Date().toISOString() + " " + message);
@@ -119,6 +120,15 @@ async function writeSheetBatch(data) {
     data
   });
 }
+function columnName(number) {
+  let value = number, result = "";
+  while (value > 0) {
+    const remainder = (value - 1) % 26;
+    result = String.fromCharCode(65 + remainder) + result;
+    value = Math.floor((value - 1) / 26);
+  }
+  return result;
+}
 async function ensureSummaryHeaders(sheetNames) {
   const info = await googleRequest("GET", "/spreadsheets/" + SPREADSHEET_ID + "?fields=sheets.properties(sheetId,title,gridProperties.columnCount)");
   const sheets = new Map((info.sheets || []).map(item => {
@@ -142,6 +152,11 @@ async function ensureSummaryHeaders(sheetNames) {
         }]
       });
       sheet.columns = 47;
+    }
+    catalogueColumnCounts.set(sheetName, Math.max(1, sheet.columns));
+    if (sheet.columns < 47) {
+      log("Simulation : « " + sheetName + " » ne possède pas encore AQ:AU ; le contrôle des en-têtes sera effectué au premier lancement avec écriture.");
+      continue;
     }
 
     const header = (await readSheetRange(sheetName, "AQ1:AU1"))[0] || [];
@@ -528,9 +543,11 @@ function summaryScanQueue(books, retryAll = false) {
 }
 async function readCatalogue() {
   await ensureSummaryHeaders(["Bibliothèque", "A TRIER"]);
+  const mainEnd = columnName(catalogueColumnCounts.get("Bibliothèque") || 47);
+  const triEnd = columnName(catalogueColumnCounts.get("A TRIER") || 47);
   const [mainRows, triRows] = await Promise.all([
-    readSheetRange("Bibliothèque", "A2:AU"),
-    readSheetRange("A TRIER", "A2:AU")
+    readSheetRange("Bibliothèque", "A2:" + mainEnd),
+    readSheetRange("A TRIER", "A2:" + triEnd)
   ]);
   const books = [
     ...mapSourceRows(mainRows, "Bibliothèque"),
