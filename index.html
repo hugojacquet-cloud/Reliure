@@ -114,7 +114,7 @@
 <body>
 <div class="app">
 <aside class="sidebar" id="sidebar">
-  <div class="brand"><div class="brand-mark">R</div><div><div class="brand-name">Reliure</div><div class="brand-sub">Bibliothèque personnelle</div><div class="brand-version">Version 1.4.38 · 26/12/2026</div></div></div>
+  <div class="brand"><div class="brand-mark">R</div><div><div class="brand-name">Reliure</div><div class="brand-sub">Bibliothèque personnelle</div><div class="brand-version">Version 1.4.39 · 26/12/2026</div></div></div>
   <div class="nav-label">Ma collection</div>
   <button class="nav-item active" data-page="library"><span class="nav-icon">▤</span> Tous les livres <span class="nav-count" id="side-total">0</span></button>
   <button class="nav-item" data-page="reading"><span class="nav-icon">◷</span> En cours de lecture <span class="nav-count" id="side-reading">0</span></button>
@@ -176,7 +176,8 @@
       <p class="maintenance-note">Ordre de recherche : Google Books, puis Open Library, puis BnF. Les résultats sont associés au titre et à l'auteur, et à l'ISBN lorsqu'il est disponible.</p>
     </div>
     <label class="maintenance-check"><input type="checkbox" id="summary-scan-retry"> Rechercher à nouveau les livres déjà analysés sans résumé</label>
-    <div class="maintenance-actions"><button class="primary-btn" id="summary-scan-start" type="button">Démarrer le scan</button><button class="secondary-btn" id="summary-scan-pause" type="button" disabled>Pause</button><button class="danger-btn" id="summary-scan-stop" type="button" disabled>Arrêter</button></div>
+    <div class="maintenance-actions"><button class="primary-btn" id="summary-github-launch" type="button">Ouvrir le lancement GitHub</button><button class="secondary-btn" id="summary-scan-start" type="button">Scan local</button><button class="secondary-btn" id="summary-scan-pause" type="button" disabled>Pause</button><button class="danger-btn" id="summary-scan-stop" type="button" disabled>Arrêter</button></div>
+    <p class="maintenance-note">Le lancement GitHub tourne sur les serveurs et ne dépend pas de ton téléphone. Le bouton ouvre le workflow ; il faut ensuite appuyer sur « Run workflow » dans GitHub. Le démarrage direct depuis l'application nécessiterait un jeton GitHub dédié, qui n'est pas stocké dans Reliure.</p>
     <div class="scan-progress"><div class="scan-progress-fill" id="summary-scan-progress"></div></div>
     <div class="scan-counts" id="summary-scan-counts"></div>
     <div class="maintenance-status" id="summary-scan-status">Le scan reprend les livres sans résumé. Les résultats sont enregistrés progressivement dans Google Sheets.</div>
@@ -2921,6 +2922,7 @@ async function searchBnfBookSummary(book){
 }
 function summaryScanQueue(retryAll=false){
   return books.filter(book=>{
+    if(book.sourceSheet==='A TRIER'||![book.isbn13,book.isbn,book.isbn10].some(isbnChecksumValid))return false;
     if(!String(book.title||'').trim()||book.summary)return false;
     if(retryAll)return true;
     return !book.summaryScanAt||String(book.summaryScanResult||'').startsWith('à réessayer');
@@ -2929,11 +2931,13 @@ function summaryScanQueue(retryAll=false){
 function renderSummaryScanUI(){
   const summary=document.getElementById('summary-scan-summary');
   if(!summary)return;
-  const withSummary=books.filter(book=>String(book.summary||'').trim()).length;
-  const withoutSummary=books.length-withSummary;
+  const eligible=books.filter(book=>book.sourceSheet!=='A TRIER'&&[book.isbn13,book.isbn,book.isbn10].some(isbnChecksumValid));
+  const withSummary=eligible.filter(book=>String(book.summary||'').trim()).length;
+  const withoutSummary=eligible.length-withSummary;
+  const excluded=books.length-eligible.length;
   const queue=summaryScanQueue(document.getElementById('summary-scan-retry')?.checked||false).length;
   summary.textContent=books.length
-    ?books.length.toLocaleString('fr-FR')+' livres · '+withSummary.toLocaleString('fr-FR')+' avec résumé · '+withoutSummary.toLocaleString('fr-FR')+' sans résumé · '+queue.toLocaleString('fr-FR')+' à analyser.'
+    ?eligible.length.toLocaleString('fr-FR')+' livres avec ISBN valide · '+withSummary.toLocaleString('fr-FR')+' avec résumé · '+withoutSummary.toLocaleString('fr-FR')+' sans résumé · '+queue.toLocaleString('fr-FR')+' à analyser · '+excluded.toLocaleString('fr-FR')+' exclus (A TRIER / sans ISBN valide).'
     :'Connecte-toi à Google Sheets pour compter les livres sans résumé.';
   const connected=!!accessToken&&metaSheetReady&&books.length>0;
   const start=document.getElementById('summary-scan-start');
@@ -3882,6 +3886,7 @@ document.getElementById('bulk-add-to-group').onclick=()=>addSelectedToGroup(docu
 document.getElementById('bulk-new-group').onclick=()=>{if(!selectedBookIds.size){toast('Sélectionnez au moins un livre.');return;}addSelectionToNewGroup=true;openGroupForm()};
 document.getElementById('lookup-isbn').onclick=()=>lookupIsbn();
 document.getElementById('search-cover-web').onclick=searchCoverWeb;
+document.getElementById('summary-github-launch').onclick=()=>window.open('https://github.com/hugojacquet-cloud/Reliure/actions/workflows/summary-scan.yml','_blank','noopener,noreferrer');
 document.getElementById('summary-scan-start').onclick=runBookSummaryScan;
 document.getElementById('summary-scan-pause').onclick=()=>{if(summaryScanRunning){summaryScanPaused=!summaryScanPaused;renderSummaryScanProgress();}};
 document.getElementById('summary-scan-stop').onclick=()=>{if(summaryScanRunning){summaryScanStopRequested=true;summaryScanPaused=false;const status=document.getElementById('summary-scan-status');if(status)status.textContent='Arrêt demandé. Enregistrement du lot en cours…';}};
@@ -3926,7 +3931,7 @@ document.getElementById('stop-scanner').onclick=stopBarcodeScanner;
 document.getElementById('scanner-manual').onclick=()=>{stopBarcodeScanner();closeModal('scanner-modal');document.getElementById('book-isbn').focus()};
 document.querySelectorAll('[data-close="scanner-modal"]').forEach(b=>b.addEventListener('click',stopBarcodeScanner));
 document.getElementById('scanner-modal').addEventListener('click',e=>{if(e.target.id==='scanner-modal')stopBarcodeScanner()});
-initIsbnSourceSettings();initGenreSourceSettings();setupInstallPrompt();if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('./service-worker.js?v=60',{updateViaCache:'none'}).then(reg=>reg.update()).catch(err=>console.warn('Actualisation du cache Reliure impossible :',err)));
+initIsbnSourceSettings();initGenreSourceSettings();setupInstallPrompt();if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('./service-worker.js?v=61',{updateViaCache:'none'}).then(reg=>reg.update()).catch(err=>console.warn('Actualisation du cache Reliure impossible :',err)));
 setConnectionLabel('Non connecté',false);updateCounts();renderSidebarGroups();renderBooks();renderGroups();renderMaintenance();restoreGoogleSession();
 </script>
 </body>
