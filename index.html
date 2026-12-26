@@ -712,10 +712,10 @@ async function ensureBookSummaryHeaders(sheetName){
   }
   const header=(await readValues("'"+sheetName+"'!AQ1:AU1"))[0]||[];
   if(BOOK_SUMMARY_HEADERS.every((value,index)=>txt(header[index])===value))return;
-  if(header.some(value=>txt(value)))throw new Error('Les colonnes AQ à AT de « '+sheetName+' » sont déjà utilisées. Aucun résumé n’a été écrit.');
+  if(header.some(value=>txt(value)))throw new Error('Les colonnes AQ à AU de « '+sheetName+' » sont déjà utilisées. Aucun résumé n’a été écrit.');
   const existing=await readValues("'"+sheetName+"'!AQ2:AU");
   if(existing.some(row=>row.some(value=>txt(value))))throw new Error('Les colonnes AQ à AT de « '+sheetName+' » contiennent déjà des données sans en-têtes. Aucun résumé n’a été écrit.');
-  await updateValues("'"+sheetName+"'!AQ1:AT1",[BOOK_SUMMARY_HEADERS]);
+  await updateValues("'"+sheetName+"'!AQ1:AU1",[BOOK_SUMMARY_HEADERS]);
 }
 async function ensureGenreScanMarkerHeaders(sheetName){
   const sheetId=sheetIdsByTitle[sheetName];
@@ -907,7 +907,7 @@ async function load(skipDefaultGroupSave=false){
     });
     if(customRows.length)await appendValues("'Bibliothèque'!A:AO",customRows);
     await clearLegacyBookMetadata();
-    [mainRows,triRows]=await Promise.all([readValues("'Bibliothèque'!A2:AT"),readValues("'A TRIER'!A2:AT")]);
+    [mainRows,triRows]=await Promise.all([readValues("'Bibliothèque'!A2:AU"),readValues("'A TRIER'!A2:AU")]);
     oldMetaSchemas['Bibliothèque']=false;oldMetaSchemas['A TRIER']=false;
   }
   applyGenreTaxonomyConfig(parseJson(metaCache[GENRE_TAXONOMY_META_KEY],null));
