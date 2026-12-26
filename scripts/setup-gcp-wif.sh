@@ -1,8 +1,16 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-PROJECT_ID="$1"
-GITHUB_REPOSITORY="$2"
+EXPECTED_PROJECT_ID="reliure-518615"
+EXPECTED_PROJECT_NUMBER="633224297567"
+EXPECTED_REPOSITORY="hugojacquet-cloud/Reliure"
+PROJECT_ID="${1:-$EXPECTED_PROJECT_ID}"
+GITHUB_REPOSITORY="${2:-$EXPECTED_REPOSITORY}"
+
+if [[ "$PROJECT_ID" != "$EXPECTED_PROJECT_ID" || "$GITHUB_REPOSITORY" != "$EXPECTED_REPOSITORY" ]]; then
+  echo "::error::Ce script est réservé au projet reliure-518615 et au dépôt hugojacquet-cloud/Reliure."
+  exit 2
+fi
 
 if [[ -z "$PROJECT_ID" || -z "$GITHUB_REPOSITORY" ]]; then
   echo "Usage: bash scripts/setup-gcp-wif.sh YOUR_GOOGLE_CLOUD_PROJECT_ID hugojacquet-cloud/Reliure"
@@ -10,18 +18,25 @@ if [[ -z "$PROJECT_ID" || -z "$GITHUB_REPOSITORY" ]]; then
 fi
 
 SA_ID="reliure-github-sheets"
-POOL_ID="github-reliure"
+POOL_ID="github-reliure-v2"
 PROVIDER_ID="github-actions"
 SA_EMAIL="$SA_ID@$PROJECT_ID.iam.gserviceaccount.com"
 
 echo "Projet Google Cloud : $PROJECT_ID"
 echo "Dépôt GitHub autorisé : $GITHUB_REPOSITORY"
 
+PROJECT_NUMBER="$(gcloud projects describe "$PROJECT_ID" --format='value(projectNumber)')"
+if [[ "$PROJECT_NUMBER" != "$EXPECTED_PROJECT_NUMBER" ]]; then
+  echo "::error::Numéro de projet incorrect : $PROJECT_NUMBER"
+  exit 2
+fi
+
 gcloud services enable \
   iam.googleapis.com \
   iamcredentials.googleapis.com \
   sts.googleapis.com \
   sheets.googleapis.com \
+  books.googleapis.com \
   cloudresourcemanager.googleapis.com \
   --project "$PROJECT_ID"
 
