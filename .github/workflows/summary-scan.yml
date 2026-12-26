@@ -74,8 +74,14 @@ jobs:
           GCP_WORKLOAD_IDENTITY_PROVIDER: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
           GCP_SERVICE_ACCOUNT: ${{ vars.GCP_SERVICE_ACCOUNT }}
         run: |
-          if [[ -z "$GCP_WORKLOAD_IDENTITY_PROVIDER" || -z "$GCP_SERVICE_ACCOUNT" ]]; then
-            echo "::error::Configuration Google absente. Reprendre la configuration déjà utilisée par le scan des genres."
+          EXPECTED_PROVIDER="projects/633224297567/locations/global/workloadIdentityPools/github-reliure-v2/providers/github-actions"
+          EXPECTED_SERVICE_ACCOUNT="reliure-github-sheets@reliure-518615.iam.gserviceaccount.com"
+          if [[ "$GCP_WORKLOAD_IDENTITY_PROVIDER" != "$EXPECTED_PROVIDER" ]]; then
+            echo "::error::Le provider WIF ne pointe pas vers le projet Reliure."
+            exit 1
+          fi
+          if [[ "$GCP_SERVICE_ACCOUNT" != "$EXPECTED_SERVICE_ACCOUNT" ]]; then
+            echo "::error::Le compte de service ne pointe pas vers le projet Reliure."
             exit 1
           fi
 
