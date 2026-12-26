@@ -618,7 +618,7 @@ function mapSourceRows(rows,sheetName){
     };
   }).filter(Boolean);
 }
-function serializableBook(b){return {title:b.title||'',author:b.author||'',isbn:b.isbn||'',isbn10:b.isbn10||'',isbn13:b.isbn13||'',genre:b.genre||'',genres:b.genres||[],genreSource:b.genreSource||'',format:b.format||'',year:b.year||'',pages:b.pages||'',status:b.status||'unclassified',rating:b.rating||'',favorite:!!b.favorite,groups:b.groups||[],notes:b.notes||'',acquired:b.acquired||'',cover:b.cover||'',coverSource:b.coverSource||'',coverRetrievedAt:b.coverRetrievedAt||'',coverScanAt:b.coverScanAt||'',coverScanResult:b.coverScanResult||'',isbnSuggestions:b.isbnSuggestions||[],isbnSearchAt:b.isbnSearchAt||'',isbnSearchResult:b.isbnSearchResult||'',custom:!!b.custom,added:b.added||Date.now()};}
+function serializableBook(b){return {title:b.title||'',author:b.author||'',summary:b.summary||'',summarySource:b.summarySource||'',summaryRetrievedAt:b.summaryRetrievedAt||'',summaryScanAt:b.summaryScanAt||'',summaryScanResult:b.summaryScanResult||'',isbn:b.isbn||'',isbn10:b.isbn10||'',isbn13:b.isbn13||'',genre:b.genre||'',genres:b.genres||[],genreSource:b.genreSource||'',format:b.format||'',year:b.year||'',pages:b.pages||'',status:b.status||'unclassified',rating:b.rating||'',favorite:!!b.favorite,groups:b.groups||[],notes:b.notes||'',acquired:b.acquired||'',cover:b.cover||'',coverSource:b.coverSource||'',coverRetrievedAt:b.coverRetrievedAt||'',coverScanAt:b.coverScanAt||'',coverScanResult:b.coverScanResult||'',isbnSuggestions:b.isbnSuggestions||[],isbnSearchAt:b.isbnSearchAt||'',isbnSearchResult:b.isbnSearchResult||'',custom:!!b.custom,added:b.added||Date.now()};}
 
 async function ensureMetaSheet(){
   const info=await googleApi('spreadsheets/'+CONFIG.SPREADSHEET_ID+'?fields=sheets.properties(sheetId,title,gridProperties.columnCount)');
@@ -2843,7 +2843,7 @@ function cleanBibliographicSummary(value){
 }
 function validSummaryText(value){
   const text=cleanBibliographicSummary(value);
-  return text.length>=80?text:'';
+  return text.length>=50?text:'';
 }
 async function searchGoogleBookSummary(book){
   if(!getGoogleBooksApiKey())throw new Error('clé API Google Books absente');
