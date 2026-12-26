@@ -33,19 +33,27 @@ self.addEventListener('fetch', event => {
   // Cache persistante des couvertures externes : affichage immédiat lors des visites suivantes.
   if (url.origin !== self.location.origin) {
     if (request.destination !== 'image') return;
-    event.respondWith(
-      caches.open(COVER_CACHE).then(async cache => {
+    event.respondWith((async () => {
+      let cache = null;
+      try {
+        cache = await caches.open(COVER_CACHE);
         const cached = await cache.match(request);
         if (cached) return cached;
-        const response = await fetch(request);
-        if (response.ok || response.type === 'opaque') {
+      } catch (_) {
+        // Le cache reste facultatif : le chargement réseau doit continuer.
+      }
+      const response = await fetch(request);
+      if (cache && (response.ok || response.type === 'opaque')) {
+        try {
           await cache.put(request, response.clone());
           const keys = await cache.keys();
           if (keys.length > MAX_CACHED_COVERS) await cache.delete(keys[0]);
+        } catch (_) {
+          // Un quota de stockage atteint ne doit pas bloquer l'image.
         }
-        return response;
-      })
-    );
+      }
+      return response;
+    })());
     return;
   }
 
