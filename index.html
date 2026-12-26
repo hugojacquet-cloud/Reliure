@@ -1405,14 +1405,26 @@ function updateGenreManagerParentSelect(rows){
 }
 function openGenreManager(){
   if(!accessToken||!metaSheetReady){toast('Connecte Google Sheets pour gérer la taxonomie partagée.');return false;}
-  const labels=getAllGenreLabels();
-  genreManagerDraftRows=labels.map(label=>({original:label,label,parent:activeGenreParents[label]||''}));
+  // Le gestionnaire doit refléter uniquement les libellés réellement présents
+  // dans les livres. bookGenreValues ajoute déjà le genre parent d'un sous-genre.
+  const usedByKey=new Map();
+  books.forEach(book=>bookGenreValues(book).forEach(label=>{
+    const key=genreKey(label);
+    if(key&&!usedByKey.has(key))usedByKey.set(key,label);
+  }));
+  const labels=[...usedByKey.values()];
+  genreManagerDraftRows=labels.map(label=>{
+    const parentEntry=Object.entries(activeGenreParents).find(([child])=>genreKey(child)===genreKey(label));
+    const parent=parentEntry?.[1]||'';
+    const usedParent=labels.find(candidate=>genreKey(candidate)===genreKey(parent))||'';
+    return {original:label,label,parent:usedParent};
+  });
   renderGenreManagerRows(genreManagerDraftRows);
   updateGenreManagerParentSelect(genreManagerDraftRows);
   document.getElementById('genre-manager-new-label').value='';
   const status=document.getElementById('genre-manager-status');
   status.className='genre-manager-status';
-  status.textContent='Les modifications ne sont appliquées qu’après validation.';
+  status.textContent='Seuls les genres présents dans les livres sont affichés. Les modifications ne sont appliquées qu’après validation.';
   openModal('genre-manager-modal');
   return true;
 }
