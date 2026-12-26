@@ -343,7 +343,7 @@ const oldMetaSchemas={};
 let selectionMode=false,selectedBookIds=new Set(),pendingGroupTarget='',addSelectionToNewGroup=false,barcodeStream=null,barcodeFrame=null,barcodeDetector=null,barcodeReader=null,barcodeControls=null,deferredInstallPrompt=null;
 let coverScanRunning=false,coverScanPaused=false,coverScanStopRequested=false,coverScanStats={total:0,processed:0,found:0,missing:0,retry:0,errors:0};
 let selectedGenreKeys=new Set(),genreFilterMode='or',genreScanRunning=false,genreScanPaused=false,genreScanStopRequested=false,genreScanStats={total:0,processed:0,updated:0,unchanged:0,errors:0};
-let summaryScanRunning=false,summaryScanPaused=false,summaryScanStopRequested=false,summaryScanStats={total:0,processed:0,found:0,missing:0,errors:0},summaryScanErrors=[];
+let summaryScanRunning=false,summaryScanPaused=false,summaryScanStopRequested=false,summaryScanStats={total:0,processed:0,found:0,missing:0,errors:0},summaryScanErrors=[],nextSummaryOpenLibraryAt=0,nextSummaryBnfAt=0;
 const GENRE_SCAN_SOURCE_STORAGE='reliure_genre_scan_sources';
 const DEFAULT_GENRE_SCAN_SOURCES={googleBooks:true,openLibrary:true,bnf:true};
 const GENRE_SCAN_CHECKPOINT_STORAGE='reliure_genre_scan_checkpoint_v4';
@@ -2825,6 +2825,13 @@ function renderCoverScanProgress(){
   if(start){start.disabled=coverScanRunning&&!coverScanPaused;start.textContent=coverScanRunning&&coverScanPaused?'Reprendre le scan':'Démarrer le scan';}
 }
 
+async function waitSummarySourceSlot(source){
+  const next=source==='openlibrary'?nextSummaryOpenLibraryAt:nextSummaryBnfAt;
+  const wait=Math.max(0,next-Date.now());
+  if(wait)await sleep(wait);
+  if(source==='openlibrary')nextSummaryOpenLibraryAt=Date.now()+1100;
+  else nextSummaryBnfAt=Date.now()+650;
+}
 function cleanBibliographicSummary(value){
   if(value===undefined||value===null)return '';
   let raw='';
@@ -2870,7 +2877,7 @@ async function searchOpenLibraryBookSummary(book){
   else{url.searchParams.set('title',String(book.title||''));if(book.author)url.searchParams.set('author',String(book.author));}
   url.searchParams.set('fields','key,title,author_name,isbn');
   url.searchParams.set('limit','8');
-  let data=await fetchOpenLibraryJson(url.toString(),12000);
+  let data=await fetchOpenLibraryJson(url.toString(),12000,()=>waitSummarySourceSlot('openlibrary'));
   const docs=(data.docs||[]).filter(doc=>{
     const exact=hasIsbn&&hasMatchingGenreIsbn(doc.isbn||[],book);
     const titleAuthor=strongGenreRecordMatch(book,doc.title,doc.author_name||[]);
@@ -2879,6 +2886,7 @@ async function searchOpenLibraryBookSummary(book){
   for(const doc of docs){
     let description=validSummaryText(doc.description);
     if(!description&&typeof doc.key==='string'&&/^\/works\/OL\d+W$/.test(doc.key)){
+      await waitSummarySourceSlot('openlibrary');
       const work=await fetchJsonWithTimeout('https://openlibrary.org'+doc.key+'.json',12000);
       description=validSummaryText(work.description);
     }
@@ -2891,6 +2899,7 @@ async function searchBnfBookSummary(book){
   let query='(bib.title adj "'+safe(book.title)+'")';
   if(book.author)query+=' and (bib.author all "'+safe(book.author)+'")';
   const params=new URLSearchParams({version:'1.2',operation:'searchRetrieve',query,recordSchema:'unimarcXchange',maximumRecords:'10',startRecord:'1'});
+  await waitSummarySourceSlot('bnf');
   const raw=await fetchTextWithTimeout('https://catalogue.bnf.fr/api/SRU?'+params.toString(),15000);
   const xml=new DOMParser().parseFromString(raw,'application/xml');
   if(xml.getElementsByTagName('parsererror').length)throw new Error('réponse XML illisible');
