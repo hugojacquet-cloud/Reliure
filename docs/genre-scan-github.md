@@ -8,17 +8,17 @@ L'accès utilise Workload Identity Federation. Cela évite de stocker une clé p
 
 ### 1. Créer l'accès technique Google
 
-Dans Google Cloud, choisir un projet existant ou en créer un. L'identité de service est indépendante de la connexion Google utilisée par la version navigateur de Reliure.
+Utiliser exclusivement le projet Google Cloud **Reliure** : ID `reliure-518615`, numéro `633224297567`. Ne jamais choisir le projet Comfy Google sheet (`forward-walker-494022-f3`). L'identité de service est indépendante de la connexion Google utilisée par la version navigateur de Reliure.
 
 Le plus simple est d'utiliser **Google Cloud Console → Cloud Shell** : gcloud y est déjà disponible et connecté au projet sélectionné. Le compte doit pouvoir créer un compte de service et gérer les pools d'identité ; la documentation Google cite notamment le rôle Workload Identity Pool Admin pour cette configuration. Si GitHub CLI (gh) est installé et connecté, le script ajoute automatiquement les variables au dépôt ; sinon, il affiche leurs valeurs pour une saisie manuelle. <https://cloud.google.com/iam/docs/workload-identity-federation-with-deployment-pipelines>
 
     git clone https://github.com/hugojacquet-cloud/Reliure.git
     cd Reliure
-    bash scripts/setup-gcp-wif.sh ID_DU_PROJET_GOOGLE hugojacquet-cloud/Reliure
+    bash scripts/setup-gcp-wif.sh reliure-518615 hugojacquet-cloud/Reliure
 
 Le compte Google utilisé doit pouvoir activer les API, créer un compte de service et configurer Workload Identity Federation dans ce projet.
 
-Le script active l'API Google Sheets, crée le compte de service et limite l'identité fédérée au dépôt hugojacquet-cloud/Reliure et à la branche main. Il configure automatiquement les deux variables GitHub si gh est connecté au bon dépôt.
+Le script active Google Sheets et Google Books, crée/vérifie le compte de service `reliure-github-sheets@reliure-518615.iam.gserviceaccount.com`, utilise le pool `github-reliure-v2` et le provider `github-actions`, puis limite l'identité fédérée au dépôt hugojacquet-cloud/Reliure et à la branche main. Il refuse tout autre projet et vérifie aussi le numéro `633224297567`. Il configure automatiquement les deux variables GitHub si gh est connecté au bon dépôt.
 
 Sans GitHub CLI, ajouter manuellement dans le dépôt :
 
