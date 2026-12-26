@@ -64,5 +64,15 @@ for (const id of ["isbn-match-start", "isbn-group-classify", "cover-scan-start",
 }
 assert.ok(inlineScripts[0][2].includes("refreshBookThemes"), "La relance des thèmes n'est pas branchée.");
 assert.ok(inlineScripts[0][2].includes("renderSummaryScanUI"), "L'interface du scan des résumés n'est pas reliée.");
+assert.ok(!html.includes('id="page-summaries"'), "L'ancienne page autonome des résumés ne doit plus exister.");
+assert.ok(inlineScripts[0][2].includes("const bookSearchTextCache=new WeakMap()"), "Le cache de recherche a disparu.");
+assert.ok(inlineScripts[0][2].includes("renderBooks({refreshFilters:false})"), "La recherche doit éviter de reconstruire les filtres à chaque frappe.");
+assert.ok(inlineScripts[0][2].includes("result.successfulSources>0&&mappedGenres.length"), "Un scan sans thème reconnu ne doit pas effacer les thèmes existants.");
+assert.ok(inlineScripts[0][2].includes("searchGoogleBookGenreSubjects(queryBook)") &&
+  inlineScripts[0][2].includes("searchOpenLibraryGenreSubjects(queryBook)") &&
+  inlineScripts[0][2].includes("searchBnfGenreSubjects(queryBook)"),
+  "La relance individuelle des thèmes doit réutiliser les trois moteurs de classement.");
+assert.ok(worker.includes("const COVER_CACHE = 'reliure-covers-v1'") && worker.includes("MAX_CACHED_COVERS = 300"),
+  "Le cache local des couvertures est absent ou sa limite a changé.");
 
 console.log("Contrôle Reliure réussi : scripts valides, HTML cohérent, navigation et actions présentes, cache PWA synchronisé.");
