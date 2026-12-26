@@ -13,7 +13,7 @@ if [[ "$PROJECT_ID" != "$EXPECTED_PROJECT_ID" || "$GITHUB_REPOSITORY" != "$EXPEC
 fi
 
 if [[ -z "$PROJECT_ID" || -z "$GITHUB_REPOSITORY" ]]; then
-  echo "Usage: bash scripts/setup-gcp-wif.sh YOUR_GOOGLE_CLOUD_PROJECT_ID hugojacquet-cloud/Reliure"
+  echo "Usage: bash scripts/setup-gcp-wif.sh reliure-518615 hugojacquet-cloud/Reliure"
   exit 2
 fi
 
