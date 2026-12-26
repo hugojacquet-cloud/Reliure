@@ -3003,21 +3003,21 @@ async function refreshBookSummary(){
 }
 async function refreshBookThemes(){
   const button=document.getElementById('book-refresh-themes');
+  const bookId=document.getElementById('book-id').value,book=books.find(item=>item.id===bookId);
   const title=document.getElementById('book-title').value.trim();
   const author=document.getElementById('book-author').value.trim();
+  if(!book){toast('Livre introuvable dans la bibliothèque.');return;}
   if(!title||!author){toast('Renseigne le titre et l’auteur avant de rechercher les thèmes.');return;}
   if(genreScanRunning){toast('Le scan global des genres est en cours. Réessaie après sa fin.');return;}
   const storedSources=getGenreScanSources();
-  const sources={googleBooks:!!storedSources.googleBooks&&!!getGoogleBooksApiKey(),openLibrary:!!storedSources.openLibrary,bnf:!!storedSources.bnf};
-  if(storedSources.googleBooks&&!getGoogleBooksApiKey())toast('Google Books sera ignoré : aucune clé API n’est configurée.');
+  const hasGoogleKey=!!getGoogleBooksApiKey();
+  const sources={googleBooks:!!storedSources.googleBooks&&hasGoogleKey,openLibrary:!!storedSources.openLibrary,bnf:!!storedSources.bnf};
+  if(storedSources.googleBooks&&!hasGoogleKey)toast('Google Books sera ignoré : aucune clé API n’est configurée.');
   if(!sources.googleBooks&&!sources.openLibrary&&!sources.bnf){toast('Aucune source de thèmes active. Vérifie les sources dans « Reclassifier tous les genres ».');return;}
   const currentIsbn=cleanIsbn(document.getElementById('book-isbn').value);
-  const queryBook={...books.find(book=>book.id===document.getElementById('book-id').value),title,author,
-    isbn:currentIsbn||books.find(book=>book.id===document.getElementById('book-id').value)?.isbn||'',
-    isbn10:/^\d{9}[\dX]$/.test(currentIsbn)?currentIsbn:(books.find(book=>book.id===document.getElementById('book-id').value)?.isbn10||''),
-    isbn13:/^\d{13}$/.test(currentIsbn)?currentIsbn:(/^\d{9}[\dX]$/.test(currentIsbn)?isbn10To13(currentIsbn):(books.find(book=>book.id===document.getElementById('book-id').value)?.isbn13||''))
-  };
-  if(!queryBook.id){toast('Livre introuvable dans la bibliothèque.');return;}
+  const isbn10=/^\d{9}[\dX]$/.test(currentIsbn)?currentIsbn:/^\d{13}$/.test(currentIsbn)?(book.isbn10&&isbn10To13(book.isbn10)===currentIsbn?book.isbn10:''):(book.isbn10||'');
+  const isbn13=/^\d{13}$/.test(currentIsbn)?currentIsbn:/^\d{9}[\dX]$/.test(currentIsbn)?(book.isbn13&&isbn13To10(book.isbn13)===currentIsbn?book.isbn13:isbn10To13(currentIsbn)):(book.isbn13||'');
+  const queryBook={...book,title,author,isbn:currentIsbn||book.isbn||'',isbn10,isbn13};
   const originalLabel=button?.textContent||'Thèmes';
   if(button){button.disabled=true;button.textContent='Recherche…';}
   try{
