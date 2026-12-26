@@ -66,6 +66,9 @@ assert.ok(inlineScripts[0][2].includes("refreshBookThemes"), "La relance des th�
 assert.ok(inlineScripts[0][2].includes("renderSummaryScanUI"), "L'interface du scan des résumés n'est pas reliée.");
 assert.ok(!html.includes('id="page-summaries"'), "L'ancienne page autonome des résumés ne doit plus exister.");
 assert.ok(inlineScripts[0][2].includes("const bookSearchTextCache=new WeakMap()"), "Le cache de recherche a disparu.");
+assert.ok(inlineScripts[0][2].includes("function libraryOperationRunning()") &&
+  inlineScripts[0][2].includes("if(blockLogoutDuringOperation())return;"),
+  "La déconnexion doit être bloquée pendant un traitement en cours.");
 assert.ok(inlineScripts[0][2].includes("renderBooks({refreshFilters:false})"), "La recherche doit éviter de reconstruire les filtres à chaque frappe.");
 assert.ok(inlineScripts[0][2].includes("function getBooksInSortOrder(sort)") && inlineScripts[0][2].includes("invalidateBooksOrder()"),
   "Le tri du catalogue doit être mis en cache et invalidé à chaque modification.");
