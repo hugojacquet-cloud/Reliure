@@ -537,6 +537,11 @@ function preserveCustomGenreLabels(existing, generated) {
   return result;
 }
 
+function reclassifyGenreLabels(existing, subjects, languages) {
+  const generated = [...new Set([...mapGenreSubjects(subjects), ...mapGenreLanguages(languages)])];
+  return generated.length ? preserveCustomGenreLabels(existing, generated) : normalizeGenreLabels(existing);
+}
+
 function bestGenreRecord(matches) {
   if (!matches.length) return { matched: false, exactIsbn: false, subjects: [], originalLanguage: [] };
   const count = record => mapGenreSubjects(record.subjects || []).length;
@@ -1130,6 +1135,8 @@ async function runSelfTests() {
   assert.deepEqual(mapGenreSubjects(["French"]), []);
   assert.deepEqual(mapGenreSubjects(["Youth", "Children", "Enfant", "History", "Histoire"]), ["Jeunesse", "Histoire"]);
   assert.deepEqual(preserveCustomGenreLabels(["Youth", "Enfant", "Chronique familiale"], ["Histoire"]), ["Histoire", "Chronique familiale"]);
+  assert.deepEqual(reclassifyGenreLabels(["Fantasy", "Chronique familiale"], [], []), ["Fantasy", "Chronique familiale"]);
+  assert.deepEqual(reclassifyGenreLabels(["Fantasy", "Chronique familiale"], ["History"], []), ["Histoire", "Chronique familiale"]);
   const aliasRow = Array(41).fill("");
   aliasRow[0] = "Auteur"; aliasRow[1] = "Titre"; aliasRow[16] = "alias-test-id"; aliasRow[20] = "Youth"; aliasRow[22] = "Jeunesse, Enfant";
   const aliasBook = sourceRowToBook(aliasRow, "Bibliothèque", 0);
@@ -1324,7 +1331,7 @@ async function main() {
       const result = await lookupBook(book);
       markScanned = result.availableSources > 0 && result.errors.length === 0;
       if (result.successfulSources > 0) {
-        newGenres = preserveCustomGenreLabels(book.genres, [...new Set([...mapGenreSubjects(result.subjects), ...mapGenreLanguages(result.languages)])]);
+        newGenres = reclassifyGenreLabels(book.genres, result.subjects, result.languages);
       } else {
         failed = true;
         if (result.errors.length) {
