@@ -116,6 +116,8 @@
   <div class="side-group-list" id="sidebar-groups"></div>
   <div class="nav-label">Vue d'ensemble</div>
   <button class="nav-item" data-page="stats"><span class="nav-icon">◔</span> Statistiques</button>
+  <div class="nav-label">Compléments</div>
+  <button class="nav-item" data-page="summaries"><span class="nav-icon">▤</span> Résumés des livres</button>
   <div class="nav-label">Maintenance</div>
   <button class="nav-item" data-page="maintenance"><span class="nav-icon">⚙</span> Entretien de la bibliothèque</button>
   <div class="side-bottom"><div class="storage-card"><strong>Votre bibliothèque</strong><p>Vos livres et vos annotations sont synchronisés avec votre feuille Google Sheets. Connectez-vous avec un compte autorisé pour accéder à la bibliothèque.</p><button id="export-side">↓ Exporter mes données</button></div></div>
@@ -151,6 +153,27 @@
   </section>
   <section class="page" id="page-groups"><div class="page-intro"><div class="eyebrow">VOTRE ORGANISATION</div><p class="subtitle">Créez vos propres collections thématiques pour retrouver vos livres en un instant.</p></div><div class="section-head"><h2 class="section-title">Tous vos groupes</h2><button class="primary-btn" id="add-group">＋ Nouveau groupe</button></div><div class="group-cards" id="groups-container"></div></section>
   <section class="page" id="page-stats"><div class="page-intro"><div class="eyebrow">VOTRE ANNÉE EN LECTURE</div><p class="subtitle">Un aperçu de votre bibliothèque importée et de son organisation.</p></div><div class="stats-layout"><div class="panel"><h3>Vos genres favoris</h3><div id="genre-bars"></div></div><div class="panel"><h3>Livres terminés</h3><div class="year-stat"><strong id="year-read-count">0</strong><span>livres lus dans votre collection</span></div><div style="border-top:1px solid #eeeee7;margin-top:22px;padding-top:16px;display:flex;justify-content:space-between"><div><div style="font-size:22px;font-family:'Playfair Display',serif" id="total-pages">0</div><div style="font-size:10px;color:#92988f">Pages des livres terminés</div></div><div><div style="font-size:22px;font-family:'Playfair Display',serif" id="average-rating">—</div><div style="font-size:10px;color:#92988f">Note moyenne</div></div></div></div><div class="panel"><h3>État de la collection</h3><div id="status-bars"></div></div><div class="panel"><h3>Quelques chiffres</h3><div id="extra-stats" style="display:grid;grid-template-columns:1fr 1fr;gap:18px"></div></div></div></section>
+<section class="page" id="page-summaries">
+  <div class="page-intro"><div class="eyebrow">COMPLÉTER LA BIBLIOTHÈQUE</div><p class="subtitle">Rechercher et enregistrer les résumés bibliographiques disponibles pour tes livres.</p></div>
+  <div class="panel summary-scan-panel">
+    <h3>Scan des résumés</h3>
+    <p class="subtitle">Les descriptions sont récupérées depuis les notices bibliographiques. Aucun texte n'est généré lorsque les sources ne fournissent pas de résumé.</p>
+    <div class="maintenance-summary" id="summary-scan-summary">Connecte-toi à Google Sheets pour compter les livres sans résumé.</div>
+    <div class="google-books-key-config">
+      <label>Sources de recherche</label>
+      <label class="maintenance-check"><input type="checkbox" id="summary-source-google" checked> Google Books — nécessite une clé API</label>
+      <label class="maintenance-check"><input type="checkbox" id="summary-source-openlibrary" checked> Open Library</label>
+      <label class="maintenance-check"><input type="checkbox" id="summary-source-bnf" checked> BnF</label>
+      <p class="maintenance-note">Ordre de recherche : Google Books, puis Open Library, puis BnF. Les résultats sont associés au titre et à l'auteur, et à l'ISBN lorsqu'il est disponible.</p>
+    </div>
+    <label class="maintenance-check"><input type="checkbox" id="summary-scan-retry"> Rechercher à nouveau les livres déjà analysés sans résumé</label>
+    <div class="maintenance-actions"><button class="primary-btn" id="summary-scan-start" type="button">Démarrer le scan</button><button class="secondary-btn" id="summary-scan-pause" type="button" disabled>Pause</button><button class="danger-btn" id="summary-scan-stop" type="button" disabled>Arrêter</button></div>
+    <div class="scan-progress"><div class="scan-progress-fill" id="summary-scan-progress"></div></div>
+    <div class="scan-counts" id="summary-scan-counts"></div>
+    <div class="maintenance-status" id="summary-scan-status">Le scan reprend les livres sans résumé. Les résultats sont enregistrés progressivement dans Google Sheets.</div>
+    <details class="cover-error-details" id="summary-scan-errors" hidden><summary id="summary-scan-error-summary">Voir les erreurs</summary><div id="summary-scan-error-list"></div></details>
+  </div>
+</section>
 <section class="page" id="page-maintenance">
   <div class="page-intro"><div class="eyebrow">QUALITÉ DU CATALOGUE</div><p class="subtitle">Harmoniser les genres et compléter les couvertures sans modifier les livres déjà illustrés.</p></div>
   <div class="maintenance-layout">
@@ -310,6 +333,7 @@ const oldMetaSchemas={};
 let selectionMode=false,selectedBookIds=new Set(),pendingGroupTarget='',addSelectionToNewGroup=false,barcodeStream=null,barcodeFrame=null,barcodeDetector=null,barcodeReader=null,barcodeControls=null,deferredInstallPrompt=null;
 let coverScanRunning=false,coverScanPaused=false,coverScanStopRequested=false,coverScanStats={total:0,processed:0,found:0,missing:0,retry:0,errors:0};
 let selectedGenreKeys=new Set(),genreFilterMode='or',genreScanRunning=false,genreScanPaused=false,genreScanStopRequested=false,genreScanStats={total:0,processed:0,updated:0,unchanged:0,errors:0};
+let summaryScanRunning=false,summaryScanPaused=false,summaryScanStopRequested=false,summaryScanStats={total:0,processed:0,found:0,missing:0,errors:0},summaryScanErrors=[];
 const GENRE_SCAN_SOURCE_STORAGE='reliure_genre_scan_sources';
 const DEFAULT_GENRE_SCAN_SOURCES={googleBooks:true,openLibrary:true,bnf:true};
 const GENRE_SCAN_CHECKPOINT_STORAGE='reliure_genre_scan_checkpoint_v4';
