@@ -578,7 +578,9 @@ async function main() {
 
   const startedAt = Date.now();
   const books = await readCatalogue();
-  const queue = summaryScanQueue(books, RETRY_ALL);
+  const eligibleBooks = books.filter(book => book.sourceSheet !== "A TRIER" && !!getValidBookIsbn(book));
+  const excludedBooks = books.length - eligibleBooks.length;
+  const queue = summaryScanQueue(eligibleBooks, RETRY_ALL);
   const selected = MAX_BOOKS > 0 ? queue.slice(0, MAX_BOOKS) : queue;
   if (!selected.length) {
     const message = RETRY_ALL
@@ -594,7 +596,7 @@ async function main() {
     openLibrary: INCLUDE_OPEN_LIBRARY,
     bnf: INCLUDE_BNF
   };
-  log("Catalogue chargé : " + books.length + " livres.");
+  log("Catalogue chargé : " + books.length + " livres ; " + eligibleBooks.length + " avec ISBN valide ; " + excludedBooks + " exclus (A TRIER / sans ISBN valide).");
   log("À analyser : " + queue.length + " ; sélectionnés pour cette exécution : " + selected.length + ".");
   log("Sources : Google Books " + (sources.googleBooks ? "activé" : "ignoré") +
     " ; Open Library " + (sources.openLibrary ? "activé" : "désactivé") +
@@ -685,6 +687,7 @@ async function main() {
     "# Scan des résumés Reliure\n\n" +
     "- **Mode :** " + (DRY_RUN ? "simulation sans écriture" : "écriture Google Sheets") + "\n" +
     "- **État :** " + status + "\n" +
+    "- **Livres exclus (A TRIER / sans ISBN valide) :** " + excludedBooks + "\n" +
     "- **Progression :** " + stats.processed + " / " + stats.total + "\n" +
     "- **Résumés récupérés :** " + stats.found + "\n" +
     "- **Sans résultat :** " + stats.missing + "\n" +
