@@ -97,15 +97,24 @@
 .genre-manager-head,.genre-manager-row{grid-template-columns:minmax(0,1fr) minmax(130px,.65fr) 34px}
 .genre-manager-delete{width:30px;height:30px;border:0;border-radius:8px;background:#f3e8e3;color:#aa5c49;font-size:19px;line-height:1}
 .genre-manager-delete:hover{background:#ecd6cd}
+.genre-manager-row.long-press-target{outline:2px solid #8da994;background:#edf3ed}
 @media(max-width:700px){.genre-manager-head,.genre-manager-row{grid-template-columns:minmax(0,1fr) minmax(105px,.8fr) 30px;gap:6px}.genre-manager-delete{width:28px;height:32px}}
 
 .genre-filter-hint{margin:0 0 9px;color:#8b9389;font-size:10px;line-height:1.45}
+.summary-scan-panel{max-width:980px}
+.summary-scan-panel .google-books-key-config{margin:16px 0}
+.summary-scan-panel .maintenance-check{display:flex;margin:9px 0}
+.summary-scan-panel .maintenance-note{margin-top:10px}
+.detail-summary{margin:15px 0;padding-top:13px;border-top:1px solid #eeeee7}
+.detail-summary h3{font-family:'Playfair Display',serif;font-size:17px;margin:0 0 7px}
+.detail-summary p{font-size:11px;line-height:1.7;color:#626d63;white-space:pre-line;margin:0}
+.detail-summary small{display:block;color:#92988f;font-size:9px;margin-top:8px}
 </style>
 </head>
 <body>
 <div class="app">
 <aside class="sidebar" id="sidebar">
-  <div class="brand"><div class="brand-mark">R</div><div><div class="brand-name">Reliure</div><div class="brand-sub">Bibliothèque personnelle</div><div class="brand-version">Version 1.4.37 · 26/12/2026</div></div></div>
+  <div class="brand"><div class="brand-mark">R</div><div><div class="brand-name">Reliure</div><div class="brand-sub">Bibliothèque personnelle</div><div class="brand-version">Version 1.4.38 · 26/12/2026</div></div></div>
   <div class="nav-label">Ma collection</div>
   <button class="nav-item active" data-page="library"><span class="nav-icon">▤</span> Tous les livres <span class="nav-count" id="side-total">0</span></button>
   <button class="nav-item" data-page="reading"><span class="nav-icon">◷</span> En cours de lecture <span class="nav-count" id="side-reading">0</span></button>
@@ -912,7 +921,7 @@ async function load(skipDefaultGroupSave=false){
     .then(u=>{if(u?.email){document.querySelector('.avatar').textContent=(u.given_name||u.email).slice(0,2).toUpperCase();document.querySelector('.avatar').title=u.email;document.getElementById('connection-label').textContent='Connecté : '+u.email;}})
     .catch(()=>{});
   const isbnSummary=document.getElementById('isbn-group-summary');if(isbnSummary){isbnSummary.dataset.sheetSnapshotReady='0';isbnSummary.dataset.sheetSnapshotError='0';isbnSummary.dataset.sheetSnapshotLoading='0';}
-  updateCounts();renderSidebarGroups();renderBooks();renderGroups();renderMaintenance();
+  updateCounts();renderSidebarGroups();renderBooks();renderGroups();renderMaintenance();renderSummaryScanUI();
   if(!metaCache['__groups']&&!skipDefaultGroupSave){groupsDirty=true;save();}
   toast('Bibliothèque synchronisée : '+books.length.toLocaleString('fr-FR')+' livres');
 }
@@ -1114,9 +1123,9 @@ function goPage(p){
   page=p;activeGroup=null;
   document.querySelectorAll('.nav-item').forEach(n=>n.classList.toggle('active',n.dataset.page===p));
   document.querySelectorAll('.page').forEach(el=>el.classList.remove('active'));
-  let title={library:'Ma bibliothèque',reading:'En cours de lecture',wishlist:"Liste d'envies",finished:'Livres terminés',groups:'Mes groupes',stats:'Statistiques',maintenance:'Entretien de la bibliothèque'}[p]||'Ma bibliothèque';
+  let title={library:'Ma bibliothèque',reading:'En cours de lecture',wishlist:"Liste d'envies",finished:'Livres terminés',groups:'Mes groupes',stats:'Statistiques',summaries:'Résumés des livres',maintenance:'Entretien de la bibliothèque'}[p]||'Ma bibliothèque';
   document.getElementById('page-title').textContent=title;
-  document.getElementById('page-eyebrow').textContent=p==='stats'?'VOTRE ANNÉE EN LECTURE':p==='groups'?'VOTRE ORGANISATION':p==='maintenance'?'OUTILS DE MAINTENANCE':'VOTRE ESPACE DE LECTURE';
+  document.getElementById('page-eyebrow').textContent=p==='stats'?'VOTRE ANNÉE EN LECTURE':p==='groups'?'VOTRE ORGANISATION':p==='summaries'?'COMPLÉTER LA BIBLIOTHÈQUE':p==='maintenance'?'OUTILS DE MAINTENANCE':'VOTRE ESPACE DE LECTURE';
   if(['reading','wishlist','finished'].includes(p)){
     document.getElementById('page-library').classList.add('active');setQuick(p==='reading'?'reading':p==='wishlist'?'wishlist':'read');
   }else{
@@ -1125,6 +1134,7 @@ function goPage(p){
     if(p==='groups')renderGroups();
     if(p==='stats')renderStats();
     if(p==='maintenance')renderMaintenance();
+    if(p==='summaries')renderSummaryScanUI();
   }
   document.getElementById('sidebar').classList.remove('open');renderSidebarGroups();
 }
@@ -1437,15 +1447,18 @@ function removeGenreManagerItem(button){
 }
 function editGenreLabelDirect(label){
   if(!openGenreManager())return;
-  const element=[...document.querySelectorAll('#genre-manager-rows .genre-manager-row')].find(row=>genreKey(row.dataset.original||row.querySelector('[data-genre-manager-label]')?.value)===genreKey(label));
+  const element=[...document.querySelectorAll('#genre-manager-rows .genre-manager-row')].find(row=>{
+    const current=row.querySelector('[data-genre-manager-label]')?.value||'';
+    return genreKey(row.dataset.original||current)===genreKey(label)||genreKey(current)===genreKey(label);
+  });
   const input=element?.querySelector('[data-genre-manager-label]');
   if(!input){closeModal('genre-manager-modal');toast('Ce genre n’est plus disponible.');return;}
-  const next=prompt('Nouveau nom pour « '+label+' » :',input.value);
-  if(next===null){closeModal('genre-manager-modal');return;}
-  const normalized=String(next).trim().replace(/\s+/g,' ');
-  if(!normalized||/[,;]/.test(normalized)){closeModal('genre-manager-modal');toast('Le nom doit être renseigné sans virgule ni point-virgule.');return;}
-  input.value=normalized;
-  document.getElementById('genre-manager-form').requestSubmit();
+  document.querySelectorAll('#genre-manager-rows .genre-manager-row.long-press-target').forEach(row=>row.classList.remove('long-press-target'));
+  element.classList.add('long-press-target');
+  element.scrollIntoView({block:'center',behavior:'smooth'});
+  setTimeout(()=>{input.focus();input.select();},120);
+  const status=document.getElementById('genre-manager-status');
+  status.textContent='Modifie le nom, choisis sa catégorie parente dans le menu déroulant ou supprime-le avec ×.';
 }
 async function saveGenreManager(event){
   event.preventDefault();
@@ -3685,7 +3698,7 @@ document.getElementById('stop-scanner').onclick=stopBarcodeScanner;
 document.getElementById('scanner-manual').onclick=()=>{stopBarcodeScanner();closeModal('scanner-modal');document.getElementById('book-isbn').focus()};
 document.querySelectorAll('[data-close="scanner-modal"]').forEach(b=>b.addEventListener('click',stopBarcodeScanner));
 document.getElementById('scanner-modal').addEventListener('click',e=>{if(e.target.id==='scanner-modal')stopBarcodeScanner()});
-initIsbnSourceSettings();initGenreSourceSettings();setupInstallPrompt();if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('./service-worker.js?v=59',{updateViaCache:'none'}).then(reg=>reg.update()).catch(err=>console.warn('Actualisation du cache Reliure impossible :',err)));
+initIsbnSourceSettings();initGenreSourceSettings();setupInstallPrompt();if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('./service-worker.js?v=60',{updateViaCache:'none'}).then(reg=>reg.update()).catch(err=>console.warn('Actualisation du cache Reliure impossible :',err)));
 setConnectionLabel('Non connecté',false);updateCounts();renderSidebarGroups();renderBooks();renderGroups();renderMaintenance();restoreGoogleSession();
 </script>
 </body>
