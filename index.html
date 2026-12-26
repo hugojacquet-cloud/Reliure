@@ -2973,7 +2973,7 @@ async function refreshBookSummary(){
   if(summaryScanRunning){toast('Le scan global des résumés est en cours. Réessaie après sa fin.');return;}
   const button=document.getElementById('book-refresh-summary');
   if(button){button.disabled=true;button.textContent='Recherche…';}
-  const queryBook={...book,title:document.getElementById('book-title').value.trim()||book.title,author:document.getElementById('book-author').value.trim()||book.author,isbn:document.getElementById('book-isbn').value.trim()||book.isbn};
+  const currentIsbn=cleanIsbn(document.getElementById('book-isbn').value),queryBook={...book,title:document.getElementById('book-title').value.trim()||book.title,author:document.getElementById('book-author').value.trim()||book.author,isbn:currentIsbn,isbn13:/^\\d{13}$/.test(currentIsbn)?currentIsbn:'',isbn10:/^\\d{9}[\\dX]$/.test(currentIsbn)?currentIsbn:''};
   if(!queryBook.title){if(button){button.disabled=false;button.textContent='Résumé';}toast('Saisis un titre avant de rechercher un résumé.');return;}
   const sources=[...(getGoogleBooksApiKey()?[['Google Books',searchGoogleBookSummary]]:[]),['Open Library',searchOpenLibraryBookSummary],['BnF',searchBnfBookSummary]];
   const errors=[];
