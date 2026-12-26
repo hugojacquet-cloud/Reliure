@@ -67,6 +67,13 @@ assert.ok(inlineScripts[0][2].includes("renderSummaryScanUI"), "L'interface du s
 assert.ok(!html.includes('id="page-summaries"'), "L'ancienne page autonome des résumés ne doit plus exister.");
 assert.ok(inlineScripts[0][2].includes("const bookSearchTextCache=new WeakMap()"), "Le cache de recherche a disparu.");
 assert.ok(inlineScripts[0][2].includes("renderBooks({refreshFilters:false})"), "La recherche doit éviter de reconstruire les filtres à chaque frappe.");
+assert.ok(inlineScripts[0][2].includes("function getBooksInSortOrder(sort)") && inlineScripts[0][2].includes("invalidateBooksOrder()"),
+  "Le tri du catalogue doit être mis en cache et invalidé à chaque modification.");
+assert.ok(inlineScripts[0][2].includes("keptIsbn10=") && inlineScripts[0][2].includes("keptIsbn13="),
+  "Les deux variantes ISBN ne doivent pas être perdues lors de l'enregistrement d'un livre.");
+assert.ok(inlineScripts[0][2].includes("configured.openLibrary?[['Open Library',searchOpenLibraryBookSummary]]") &&
+  inlineScripts[0][2].includes("configured.bnf?[['BnF',searchBnfBookSummary]]"),
+  "La recherche de résumé individuelle doit respecter les sources activées.");
 assert.ok(inlineScripts[0][2].includes("result.successfulSources>0&&mappedGenres.length"), "Un scan sans thème reconnu ne doit pas effacer les thèmes existants.");
 assert.ok(inlineScripts[0][2].includes("searchGoogleBookGenreSubjects(queryBook)") &&
   inlineScripts[0][2].includes("searchOpenLibraryGenreSubjects(queryBook)") &&
