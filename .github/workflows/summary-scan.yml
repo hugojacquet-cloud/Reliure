@@ -60,6 +60,9 @@ jobs:
         with:
           node-version: "24"
 
+      - name: Vérifier l’application web
+        run: node scripts/check-app.mjs
+
       - name: Installer les dépendances
         run: npm install --no-package-lock --ignore-scripts --no-audit --no-fund
 
