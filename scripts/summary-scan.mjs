@@ -714,13 +714,13 @@ function runSelfTests() {
   assert.equal(rows[0].author, "Auteur enrichi");
   assert.equal(rows[0].rowNumber, 2);
   assert.deepEqual(summaryScanQueue([
-    { title: "A", summary: "", summaryScanAt: "", summaryScanResult: "" },
-    { title: "B", summary: "", summaryScanAt: "2026-01-01", summaryScanResult: "introuvable" },
-    { title: "C", summary: "", summaryScanAt: "2026-01-01", summaryScanResult: "à réessayer : HTTP 500" },
-    { title: "D", summary: "Déjà là", summaryScanAt: "", summaryScanResult: "" }
+    { title: "A", isbn: "9781604594119", summary: "", summaryScanAt: "", summaryScanResult: "" },
+    { title: "B", isbn: "9781604594119", summary: "", summaryScanAt: "2026-01-01", summaryScanResult: "introuvable" },
+    { title: "C", isbn: "9781604594119", summary: "", summaryScanAt: "2026-01-01", summaryScanResult: "à réessayer : HTTP 500" },
+    { title: "D", isbn: "9781604594119", summary: "Déjà là", summaryScanAt: "", summaryScanResult: "" }
   ]).map(book => book.title), ["A", "C"]);
   assert.equal(summaryScanQueue([
-    { title: "B", summary: "", summaryScanAt: "2026-01-01", summaryScanResult: "introuvable" }
+    { title: "B", isbn: "9781604594119", summary: "", summaryScanAt: "2026-01-01", summaryScanResult: "introuvable" }
   ], true).length, 1);
   assert.equal(summaryScanQueue([
     { title: "No ISBN", sourceSheet: "Bibliothèque", isbn: "", summary: "" },
