@@ -329,6 +329,7 @@ const BOOK_META_HEADERS=['ID Reliure','Titre Reliure','Auteur Reliure','Format R
 const LEGACY_BOOK_META_HEADERS=['ID Reliure','Statut Reliure','Note Reliure','Favori Reliure','Groupes Reliure','Notes Reliure','Date acquisition','Pages'];
 const COVER_META_HEADERS=['Source couverture','Date récupération couverture','Date dernière recherche couverture','Résultat dernière recherche couverture'];
 const ISBN_MATCH_HEADERS=['Propositions ISBN Reliure','Date recherche ISBN Reliure','Résultat recherche ISBN Reliure'];
+const BOOK_SUMMARY_HEADERS=['Résumé du livre','Source du résumé','Date récupération du résumé','Résultat du scan résumé'];
 const oldMetaSchemas={};
 let selectionMode=false,selectedBookIds=new Set(),pendingGroupTarget='',addSelectionToNewGroup=false,barcodeStream=null,barcodeFrame=null,barcodeDetector=null,barcodeReader=null,barcodeControls=null,deferredInstallPrompt=null;
 let coverScanRunning=false,coverScanPaused=false,coverScanStopRequested=false,coverScanStats={total:0,processed:0,found:0,missing:0,retry:0,errors:0};
@@ -583,7 +584,7 @@ function txt(value){return value===undefined||value===null?'':String(value).trim
 function mapSourceRows(rows,sheetName){
   const prefix=sheetName==='Bibliothèque'?'bib-':'tri-';
   return rows.map((row,i)=>{
-    const r=[...row];while(r.length<42)r.push('');
+    const r=[...row];while(r.length<46)r.push('');
     const rowNumber=i+2,sourceAuthor=txt(r[0]),sourceTitle=txt(r[1]);
     const author=txt(r[18])||txt(r[4])||sourceAuthor,title=txt(r[17])||txt(r[5])||sourceTitle;
     if(!author&&!title)return null;
@@ -604,7 +605,7 @@ function mapSourceRows(rows,sheetName){
       rating:txt(r[28])?Number(txt(r[28]))||'':'',
       isbn,isbn10,isbn13,sourceIsbn:isbn,cover:/^https?:\/\//i.test(cover)?cover:'',
       favorite:truthySheetValue(r[29]),groups,notes:txt(r[31]),acquired:txt(r[32]),coverSource:txt(r[34]),coverRetrievedAt:txt(r[35]),coverScanAt:txt(r[36]),coverScanResult:txt(r[37]),
-      isbnSuggestions:parseJson(txt(r[38]),[]),isbnSearchAt:txt(r[39]),isbnSearchResult:txt(r[40]),genreScanDone:truthySheetValue(r[41]),custom:false,added:rowNumber
+      isbnSuggestions:parseJson(txt(r[38]),[]),isbnSearchAt:txt(r[39]),isbnSearchResult:txt(r[40]),genreScanDone:truthySheetValue(r[41]),summary:txt(r[42]),summarySource:txt(r[43]),summaryRetrievedAt:txt(r[44]),summaryScanAt:txt(r[45]),custom:false,added:rowNumber
     };
   }).filter(Boolean);
 }
@@ -693,6 +694,20 @@ async function ensureIsbnMatchHeaders(sheetName){
   throw new Error("Les colonnes AM à AO de « "+sheetName+" » contiennent des en-têtes différents de ceux attendus. Aucune donnée n’a été écrasée.");
 }
 
+async function ensureBookSummaryHeaders(sheetName){
+  const sheetId=sheetIdsByTitle[sheetName];
+  if(sheetId===undefined)throw new Error('Onglet « '+sheetName+' » introuvable pour installer les colonnes de résumé.');
+  if((sheetColumnCounts[sheetName]||0)<46){
+    await googleApi('spreadsheets/'+CONFIG.SPREADSHEET_ID+':batchUpdate',{method:'POST',body:JSON.stringify({requests:[{updateSheetProperties:{properties:{sheetId,gridProperties:{columnCount:46}},fields:'gridProperties.columnCount'}}]})});
+    sheetColumnCounts[sheetName]=46;
+  }
+  const header=(await readValues("'"+sheetName+"'!AQ1:AT1"))[0]||[];
+  if(BOOK_SUMMARY_HEADERS.every((value,index)=>txt(header[index])===value))return;
+  if(header.some(value=>txt(value)))throw new Error('Les colonnes AQ à AT de « '+sheetName+' » sont déjà utilisées. Aucun résumé n’a été écrit.');
+  const existing=await readValues("'"+sheetName+"'!AQ2:AT");
+  if(existing.some(row=>row.some(value=>txt(value))))throw new Error('Les colonnes AQ à AT de « '+sheetName+' » contiennent déjà des données sans en-têtes. Aucun résumé n’a été écrit.');
+  await updateValues("'"+sheetName+"'!AQ1:AT1",[BOOK_SUMMARY_HEADERS]);
+}
 async function ensureGenreScanMarkerHeaders(sheetName){
   const sheetId=sheetIdsByTitle[sheetName];
   if(sheetId===undefined)throw new Error('Onglet « '+sheetName+' » introuvable pour installer le marqueur de scan des genres.');
@@ -860,7 +875,8 @@ async function load(skipDefaultGroupSave=false){
   await Promise.all(['Bibliothèque','A TRIER'].map(ensureCoverMetadataHeaders));
   await Promise.all(['Bibliothèque','A TRIER'].map(ensureIsbnMatchHeaders));
   await Promise.all(['Bibliothèque','A TRIER'].map(ensureGenreScanMarkerHeaders));
-  let [mainRows,triRows]=await Promise.all([readValues("'Bibliothèque'!A2:AP"),readValues("'A TRIER'!A2:AP")]);
+  await Promise.all(['Bibliothèque','A TRIER'].map(ensureBookSummaryHeaders));
+  let [mainRows,triRows]=await Promise.all([readValues("'Bibliothèque'!A2:AT"),readValues("'A TRIER'!A2:AT")]);
   const legacyKeys=Object.keys(metaCache).filter(key=>key.startsWith('book:'));
   const needsMigration=legacyKeys.length||schemaStates.some(Boolean)||mainRows.some(row=>!txt(row[16]))||triRows.some(row=>!txt(row[16]));
   if(needsMigration){
@@ -882,7 +898,7 @@ async function load(skipDefaultGroupSave=false){
     });
     if(customRows.length)await appendValues("'Bibliothèque'!A:AO",customRows);
     await clearLegacyBookMetadata();
-    [mainRows,triRows]=await Promise.all([readValues("'Bibliothèque'!A2:AO"),readValues("'A TRIER'!A2:AO")]);
+    [mainRows,triRows]=await Promise.all([readValues("'Bibliothèque'!A2:AT"),readValues("'A TRIER'!A2:AT")]);
     oldMetaSchemas['Bibliothèque']=false;oldMetaSchemas['A TRIER']=false;
   }
   applyGenreTaxonomyConfig(parseJson(metaCache[GENRE_TAXONOMY_META_KEY],null));
