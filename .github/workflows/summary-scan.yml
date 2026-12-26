@@ -95,6 +95,7 @@ jobs:
       - name: Scanner et enregistrer les résumés
         env:
           SPREADSHEET_ID: "1UP7IRpCP5YMMM1rmhXBl25dFwCPftAE3LOm6fXnWH0Q"
+          META_SHEET: "Reliure - Données"
           GOOGLE_BOOKS_API_KEYS: ${{ secrets.GOOGLE_BOOKS_API_KEYS || secrets.GOOGLE_BOOKS_API_KEY }}
           OPENLIBRARY_CONTACT_EMAIL: ${{ secrets.OPENLIBRARY_CONTACT_EMAIL }}
           DRY_RUN: ${{ inputs.dry_run }}
