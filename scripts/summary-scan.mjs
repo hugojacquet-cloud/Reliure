@@ -406,7 +406,7 @@ async function searchOpenLibraryBookSummary(book) {
     url.searchParams.set("title", String(book.title || ""));
     if (book.author) url.searchParams.set("author", String(book.author));
   }
-  url.searchParams.set("fields", "key,title,author_name,isbn,description");
+  url.searchParams.set("fields", "key,title,author_name,isbn");
   url.searchParams.set("limit", "8");
 
   const data = await (async () => {
@@ -554,7 +554,7 @@ async function main() {
   if (INCLUDE_GOOGLE_BOOKS && !GOOGLE_BOOKS_API_KEYS.length) {
     log("Google Books activé mais aucune clé API GitHub n’est configurée : cette source sera ignorée.");
   }
-  if (!(INCLUDE_OPEN_LIBRARY && true) && !INCLUDE_BNF && !(INCLUDE_GOOGLE_BOOKS && GOOGLE_BOOKS_API_KEYS.length)) {
+  if (!INCLUDE_OPEN_LIBRARY && !INCLUDE_BNF && !(INCLUDE_GOOGLE_BOOKS && GOOGLE_BOOKS_API_KEYS.length)) {
     throw new Error("Aucune source de recherche réellement disponible.");
   }
 
