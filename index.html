@@ -315,7 +315,7 @@ try{localStorage.removeItem('reliure_isbndb_api_key');}catch{}
 const palette=[['#31594d','#83a28a'],['#9b5948','#d6a17f'],['#343f61','#8b9ab2'],['#82704c','#c7b27c'],['#514a68','#a19ab8'],['#435f72','#9bb6bd'],['#6d454e','#bd8990'],['#555d42','#a2a979']];
 let books=[],groups=[],quick='all',page='library',view='grid',activeGroup=null,editingBook=null,editingGroup=null,toastTimer,currentPage=1;
 const pageSize=60;
-let booksOrderRevision=0,booksOrderCache={revision:-1,sort:'',ordered:[]};
+let booksOrderRevision=0,booksOrderCache={source:null,revision:-1,sort:'',ordered:[]};
 function invalidateBooksOrder(){booksOrderRevision++;}
 let accessToken=null,accessTokenExpiresAt=0,metaSheetReady=false,metaRows={},metaCache={},sheetIdsByTitle={},sheetColumnCounts={},dirtyBooks=new Set(),deletedBooks=new Map(),groupsDirty=false,savePromise=Promise.resolve();
 const BOOK_META_HEADERS=['ID Reliure','Titre Reliure','Auteur Reliure','Format Reliure','Genre Reliure','Année Reliure','Genres Reliure','ISBN Reliure','ISBN-10 Reliure','ISBN-13 Reliure','Couverture Reliure','Statut Reliure','Note Reliure','Favori Reliure','Groupes Reliure','Notes Reliure','Date acquisition','Pages'];
@@ -1077,7 +1077,7 @@ function searchableBookText(book){
   return text;
 }
 function getBooksInSortOrder(sort){
-  if(booksOrderCache.revision===booksOrderRevision&&booksOrderCache.sort===sort&&booksOrderCache.ordered.length===books.length)return booksOrderCache.ordered;
+  if(booksOrderCache.source===books&&booksOrderCache.revision===booksOrderRevision&&booksOrderCache.sort===sort)return booksOrderCache.ordered;
   const ordered=[...books];
   const collator=new Intl.Collator('fr',{sensitivity:'base',numeric:true});
   const compare={
@@ -1088,7 +1088,7 @@ function getBooksInSortOrder(sort){
     recent:(a,b)=>(Number(a.added)||0)-(Number(b.added)||0)
   }[sort]||((a,b)=>(Number(a.added)||0)-(Number(b.added)||0));
   ordered.sort(compare);
-  booksOrderCache={revision:booksOrderRevision,sort,ordered};
+  booksOrderCache={source:books,revision:booksOrderRevision,sort,ordered};
   return ordered;
 }
 function filteredBooks(){
