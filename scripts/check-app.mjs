@@ -14,8 +14,8 @@ const [html, worker, isbnSources, manifestRaw, packageRaw] = await Promise.all([
 ]);
 
 // Parse the application scripts without evaluating browser-dependent code.
-const inlineScripts = [...html.matchAll(/<script\\b([^>]*)>([\\s\\S]*?)<\\/script>/gi)]
-  .filter(match => !/\\bsrc\\s*=/.test(match[1]));
+const inlineScripts = [...html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)]
+  .filter(match => !/\bsrc\s*=/.test(match[1]));
 assert.equal(inlineScripts.length, 1, "L'application doit avoir un seul script inline principal.");
 new Function(inlineScripts[0][2]);
 new Function(worker);
@@ -24,13 +24,13 @@ JSON.parse(manifestRaw);
 JSON.parse(packageRaw);
 
 // IDs must be unique, and every literal getElementById reference must exist.
-const ids = [...html.matchAll(/\\bid=["']([^"']+)["']/g)].map(match => match[1]);
+const ids = [...html.matchAll(/\bid=["']([^"']+)["']/g)].map(match => match[1]);
 const idSet = new Set(ids);
 const duplicates = [...new Set(ids.filter((id, index) => ids.indexOf(id) !== index))];
 assert.deepEqual(duplicates, [], "Identifiants HTML dupliqués : " + duplicates.join(", "));
 
 const referencedIds = [...new Set(
-  [...inlineScripts[0][2].matchAll(/getElementById\\(['"]([^'"]+)['"]\\)/g)].map(match => match[1])
+  [...inlineScripts[0][2].matchAll(/getElementById\(['"]([^'"]+)['"]\)/g)].map(match => match[1])
 )];
 const missingIds = referencedIds.filter(id => !idSet.has(id));
 assert.deepEqual(missingIds, [], "Références getElementById sans élément : " + missingIds.join(", "));
@@ -43,13 +43,13 @@ for (const match of html.matchAll(/data-page=["']([^"']+)["']/g)) {
 }
 
 // Every static event assignment must resolve to a real element.
-for (const match of inlineScripts[0][2].matchAll(/getElementById\\(['"]([^'"]+)['"]\\)\\.(?:onclick|onchange|oninput|onsubmit)\\s*=/g)) {
+for (const match of inlineScripts[0][2].matchAll(/getElementById\(['"]([^'"]+)['"]\)\.(?:onclick|onchange|oninput|onsubmit)\s*=/g)) {
   assert.ok(idSet.has(match[1]), "Gestionnaire d'événement sans élément : " + match[1]);
 }
 
 // The installed PWA must request the same version as the service-worker cache.
-const registration = html.match(/serviceWorker\\.register\\(['"]\\.\\/service-worker\\.js\\?v=(\\d+)['"]/);
-const cache = worker.match(/const CACHE_NAME = ['"]reliure-shell-v(\\d+)['"]/);
+const registration = html.match(/serviceWorker\.register\(['"]\.\/service-worker\.js\?v=(\d+)['"]/);
+const cache = worker.match(/const CACHE_NAME = ['"]reliure-shell-v(\d+)['"]/);
 assert.ok(registration, "Enregistrement du service worker introuvable.");
 assert.ok(cache, "Nom du cache du service worker introuvable.");
 assert.equal(registration[1], cache[1], "Version du service worker différente entre index.html et service-worker.js.");
