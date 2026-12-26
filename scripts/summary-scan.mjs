@@ -670,6 +670,7 @@ async function main() {
         " ; erreurs : " + stats.errors + ".");
     }
     if (batch.length >= BATCH_SIZE) await flushBatch();
+    if (index < selected.length - 1) await sleep(900);
   }
   if (batch.length) await flushBatch();
 
