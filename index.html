@@ -714,7 +714,7 @@ async function ensureBookSummaryHeaders(sheetName){
   if(BOOK_SUMMARY_HEADERS.every((value,index)=>txt(header[index])===value))return;
   if(header.some(value=>txt(value)))throw new Error('Les colonnes AQ à AU de « '+sheetName+' » sont déjà utilisées. Aucun résumé n’a été écrit.');
   const existing=await readValues("'"+sheetName+"'!AQ2:AU");
-  if(existing.some(row=>row.some(value=>txt(value))))throw new Error('Les colonnes AQ à AT de « '+sheetName+' » contiennent déjà des données sans en-têtes. Aucun résumé n’a été écrit.');
+  if(existing.some(row=>row.some(value=>txt(value))))throw new Error('Les colonnes AQ à AU de « '+sheetName+' » contiennent déjà des données sans en-têtes. Aucun résumé n’a été écrit.');
   await updateValues("'"+sheetName+"'!AQ1:AU1",[BOOK_SUMMARY_HEADERS]);
 }
 async function ensureGenreScanMarkerHeaders(sheetName){
@@ -998,7 +998,7 @@ function restoreGoogleSession(){
 function logoutGoogle(){
   clearGoogleAuthStorage();accessToken=null;accessTokenExpiresAt=0;metaSheetReady=false;
   books=[];groups=[];metaRows={};metaCache={};selectedBookIds.clear();selectionMode=false;
-  updateCounts();renderSidebarGroups();renderBooks();renderGroups();setConnectionLabel('Déconnecté',false);
+  updateCounts();renderSidebarGroups();renderBooks();renderGroups();renderSummaryScanUI();setConnectionLabel('Déconnecté',false);
   document.querySelector('.avatar').textContent='ME';
 }
 function connectGoogle(){
@@ -1140,7 +1140,7 @@ function goPage(p){
 }
 function openModal(id){document.getElementById(id).classList.add('open')}function closeModal(id){if(id==='group-modal'&&addSelectionToNewGroup)addSelectionToNewGroup=false;if(id==='scanner-modal')stopBarcodeScanner();document.getElementById(id).classList.remove('open')}
 function toast(msg){let t=document.getElementById('toast');t.textContent=msg;t.classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>t.classList.remove('show'),2300)}
-function refresh(){save();updateCounts();renderSidebarGroups();renderBooks();renderGroups()}
+function refresh(){save();updateCounts();renderSidebarGroups();renderBooks();renderGroups();renderSummaryScanUI()}
 function renderGroupChecks(selected=[]){let host=document.getElementById('book-group-checks');host.innerHTML=groups.length?groups.map(g=>`<label class="group-check"><input type="checkbox" value="${g.id}" ${selected.includes(g.id)?'checked':''}> <span style="color:${g.color}">${g.icon}</span>${esc(g.name)}</label>`).join(''):'<span style="font-size:10px;color:#999">Aucun groupe créé pour le moment.</span>'}
 function openBookForm(id=null){editingBook=id;let b=id?books.find(x=>x.id===id):null;document.getElementById('book-modal-title').textContent=b?'Modifier le livre':'Ajouter un livre';document.getElementById('book-id').value=b?.id||'';['title','author','isbn','year','pages','notes','acquired'].forEach(k=>document.getElementById('book-'+k).value=b?.[k]??'');renderBookGenreChecks(bookGenreValues(b));document.getElementById('book-genre-picker').open=false;document.getElementById('book-genre-new').value='';document.getElementById('book-isbn').dataset.publisher='';const formatEl=document.getElementById('book-format'),currentFormat=b?.format||'Physique';if(currentFormat&&!Array.from(formatEl.options).some(o=>o.value===currentFormat)){const opt=document.createElement('option');opt.value=currentFormat;opt.textContent=currentFormat;formatEl.appendChild(opt);}formatEl.value=currentFormat;const coverInput=document.getElementById('book-cover');coverInput.value=b?.cover||'';coverInput.dataset.source=b?.coverSource||'';coverInput.dataset.retrievedAt=b?.coverRetrievedAt||'';document.getElementById('book-status').value=b?.status||'unclassified';document.getElementById('book-rating').value=b?.rating||'';document.getElementById('book-favorite').checked=!!b?.favorite;document.getElementById('delete-book').style.visibility=b?'visible':'hidden';renderGroupChecks(b?.groups||[]);openModal('book-modal')}
 document.getElementById('book-form').addEventListener('submit',e=>{e.preventDefault();let id=document.getElementById('book-id').value||('b'+Date.now()),existing=books.find(b=>b.id===id),genres=getSelectedBookGenres(),primaryGenre=genres.find(value=>existing?.genre&&genreKey(value)===genreKey(existing.genre))||genres[0]||'';let data={...(existing||{}),id,title:document.getElementById('book-title').value.trim(),author:document.getElementById('book-author').value.trim(),isbn:document.getElementById('book-isbn').value.trim(),genre:primaryGenre,genres,genreSource:genres.join(', '),format:document.getElementById('book-format').value,cover:document.getElementById('book-cover').value.trim(),coverSource:document.getElementById('book-cover').dataset.source||'',coverRetrievedAt:document.getElementById('book-cover').dataset.retrievedAt||'',year:Number(document.getElementById('book-year').value)||'',pages:Number(document.getElementById('book-pages').value)||'',status:document.getElementById('book-status').value,rating:document.getElementById('book-rating').value?Number(document.getElementById('book-rating').value):'',favorite:document.getElementById('book-favorite').checked,groups:[...document.querySelectorAll('#book-group-checks input:checked')].map(x=>x.value),notes:document.getElementById('book-notes').value.trim(),acquired:document.getElementById('book-acquired').value,added:existing?.added||Date.now(),sourceSheet:existing?.sourceSheet||'Reliure',custom:existing?.custom||!existing};if(existing)books=books.map(x=>x.id===id?data:x);else books.unshift(data);dirtyBooks.add(id);closeModal('book-modal');currentPage=1;refresh();toast(existing?'Livre mis à jour':'Livre ajouté à votre bibliothèque')});
@@ -2968,9 +2968,9 @@ async function persistBookSummaries(batch,status){
     writes.push({range:"'"+sheet+"'!AQ"+row+":AU"+row,values:[[
       book.summary||'',book.summarySource||'',book.summaryRetrievedAt||'',book.summaryScanAt||'',book.summaryScanResult||''
     ]]});
-    dirtyBooks.delete(book.id);
   }
   if(writes.length)await updateValuesBatch(writes);
+  batch.forEach(book=>dirtyBooks.delete(book.id));
   if(status)status.textContent='Enregistrement : '+batch.length+' résumé(s) ou résultat(s) de recherche sauvegardé(s).';
 }
 async function runBookSummaryScan(){
