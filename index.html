@@ -2824,6 +2824,221 @@ function renderCoverScanProgress(){
   if(stop)stop.disabled=!coverScanRunning;
   if(start){start.disabled=coverScanRunning&&!coverScanPaused;start.textContent=coverScanRunning&&coverScanPaused?'Reprendre le scan':'Démarrer le scan';}
 }
+
+function cleanBibliographicSummary(value){
+  if(value===undefined||value===null)return '';
+  let raw='';
+  if(typeof value==='string')raw=value;
+  else if(typeof value==='object')raw=String(value.value||value.text||'');
+  raw=raw.replace(/<br\s*\/?>/gi,'\n').replace(/<\/(?:p|div|li|h[1-6])\s*>/gi,'\n');
+  const parsed=new DOMParser().parseFromString(raw,'text/html');
+  return String(parsed.body?.textContent||'').replace(/\u00a0/g,' ').replace(/[ \t]+\n/g,'\n').replace(/\n{3,}/g,'\n\n').trim().slice(0,12000);
+}
+function validSummaryText(value){
+  const text=cleanBibliographicSummary(value);
+  return text.length>=80?text:'';
+}
+async function searchGoogleBookSummary(book){
+  if(!getGoogleBooksApiKey())throw new Error('clé API Google Books absente');
+  const isbn=getValidBookIsbn(book),hasIsbn=!!isbn;
+  const makeUrl=query=>'https://www.googleapis.com/books/v1/volumes?q='+encodeURIComponent(query)+'&maxResults=8&printType=books';
+  const query=hasIsbn?'isbn:'+isbn:'intitle:"'+String(book.title||'').replace(/"/g,' ')+'"'+(book.author?' inauthor:"'+String(book.author).replace(/"/g,' ')+'"':'');
+  let data=await fetchGoogleBooksJson(makeUrl(query),10000);
+  const select=items=>{
+    const matches=(items||[]).map(item=>{
+      const volume=item.volumeInfo||{};
+      const exact=hasIsbn&&hasMatchingGenreIsbn((volume.industryIdentifiers||[]).map(entry=>entry.identifier),book);
+      const titleAuthor=strongGenreRecordMatch(book,volume.title,volume.authors||[]);
+      if(hasIsbn?!exact&&!titleAuthor:!titleAuthor)return null;
+      const description=validSummaryText(volume.description);
+      return description?{description,source:'Google Books',exact,titleAuthor}:null;
+    }).filter(Boolean);
+    return matches.sort((a,b)=>Number(b.exact)-Number(a.exact)||b.description.length-a.description.length)[0]||null;
+  };
+  let match=select(data.items);
+  if(!match&&hasIsbn){
+    const fallback='intitle:"'+String(book.title||'').replace(/"/g,' ')+'"'+(book.author?' inauthor:"'+String(book.author).replace(/"/g,' ')+'"':'');
+    data=await fetchGoogleBooksJson(makeUrl(fallback),10000);
+    match=select(data.items);
+  }
+  return match;
+}
+async function searchOpenLibraryBookSummary(book){
+  const url=new URL('https://openlibrary.org/search.json');
+  const isbn=getValidBookIsbn(book),hasIsbn=!!isbn;
+  if(hasIsbn)url.searchParams.set('isbn',isbn);
+  else{url.searchParams.set('title',String(book.title||''));if(book.author)url.searchParams.set('author',String(book.author));}
+  url.searchParams.set('fields','key,title,author_name,isbn,description');
+  url.searchParams.set('limit','8');
+  let data=await fetchOpenLibraryJson(url.toString(),12000);
+  const docs=(data.docs||[]).filter(doc=>{
+    const exact=hasIsbn&&hasMatchingGenreIsbn(doc.isbn||[],book);
+    const titleAuthor=strongGenreRecordMatch(book,doc.title,doc.author_name||[]);
+    return hasIsbn?(exact||titleAuthor):titleAuthor;
+  }).sort((a,b)=>Number(hasIsbn&&hasMatchingGenreIsbn(b.isbn||[],book))-Number(hasIsbn&&hasMatchingGenreIsbn(a.isbn||[],book)));
+  for(const doc of docs){
+    let description=validSummaryText(doc.description);
+    if(!description&&typeof doc.key==='string'&&/^\/works\/OL\d+W$/.test(doc.key)){
+      const work=await fetchJsonWithTimeout('https://openlibrary.org'+doc.key+'.json',12000);
+      description=validSummaryText(work.description);
+    }
+    if(description)return {description,source:'Open Library'};
+  }
+  return null;
+}
+async function searchBnfBookSummary(book){
+  const safe=value=>String(value||'').replace(/"/g,' ').replace(/\s+/g,' ').trim();
+  let query='(bib.title adj "'+safe(book.title)+'")';
+  if(book.author)query+=' and (bib.author all "'+safe(book.author)+'")';
+  const params=new URLSearchParams({version:'1.2',operation:'searchRetrieve',query,recordSchema:'unimarcXchange',maximumRecords:'10',startRecord:'1'});
+  const raw=await fetchTextWithTimeout('https://catalogue.bnf.fr/api/SRU?'+params.toString(),15000);
+  const xml=new DOMParser().parseFromString(raw,'application/xml');
+  if(xml.getElementsByTagName('parsererror').length)throw new Error('réponse XML illisible');
+  const records=Array.from(xml.getElementsByTagNameNS('*','recordData'));
+  const matches=records.map(recordData=>{
+    const fields=parseUnimarcFieldsFromElement(recordData);
+    const values=(tags,codes)=>fields.filter(field=>tags.includes(field.tag)).flatMap(field=>field.subfields.filter(item=>codes.includes(item.code)).map(item=>item.value));
+    const titles=values(['200'],['a']);
+    const authors=fields.filter(field=>['700','701','702','710','711','712'].includes(field.tag))
+      .map(field=>field.subfields.filter(item=>['a','b'].includes(item.code)).map(item=>item.value).join(' ')).filter(Boolean);
+    authors.push(...values(['200'],['f']));
+    if(!strongGenreRecordMatch(book,titles[0]||'',authors))return null;
+    const ids=values(['010','073'],['a','z']);
+    const exact=!!getValidBookIsbn(book)&&hasMatchingGenreIsbn(ids,book);
+    const description=validSummaryText(values(['330'],['a','b','c']).join('\n'));
+    return description?{description,source:'BnF',exact}:null;
+  }).filter(Boolean).sort((a,b)=>Number(b.exact)-Number(a.exact)||b.description.length-a.description.length);
+  return matches[0]||null;
+}
+function summaryScanQueue(retryAll=false){
+  return books.filter(book=>{
+    if(!String(book.title||'').trim()||book.summary)return false;
+    if(retryAll)return true;
+    return !book.summaryScanAt||String(book.summaryScanResult||'').startsWith('à réessayer');
+  });
+}
+function renderSummaryScanUI(){
+  const summary=document.getElementById('summary-scan-summary');
+  if(!summary)return;
+  const withSummary=books.filter(book=>String(book.summary||'').trim()).length;
+  const withoutSummary=books.length-withSummary;
+  const queue=summaryScanQueue(document.getElementById('summary-scan-retry')?.checked||false).length;
+  summary.textContent=books.length
+    ?books.length.toLocaleString('fr-FR')+' livres · '+withSummary.toLocaleString('fr-FR')+' avec résumé · '+withoutSummary.toLocaleString('fr-FR')+' sans résumé · '+queue.toLocaleString('fr-FR')+' à analyser.'
+    :'Connecte-toi à Google Sheets pour compter les livres sans résumé.';
+  const connected=!!accessToken&&metaSheetReady&&books.length>0;
+  const start=document.getElementById('summary-scan-start');
+  if(start&&!summaryScanRunning)start.disabled=!connected||queue===0;
+  renderSummaryScanProgress();
+}
+function renderSummaryScanProgress(){
+  const bar=document.getElementById('summary-scan-progress'),counts=document.getElementById('summary-scan-counts');
+  if(bar)bar.style.width=(summaryScanStats.total?Math.round(summaryScanStats.processed/summaryScanStats.total*100):0)+'%';
+  if(counts)counts.innerHTML='<span>Traités : '+summaryScanStats.processed+'/'+summaryScanStats.total+'</span><span>Résumés récupérés : '+summaryScanStats.found+'</span><span>Sans résultat : '+summaryScanStats.missing+'</span><span>Erreurs : '+summaryScanStats.errors+'</span>';
+  const start=document.getElementById('summary-scan-start'),pause=document.getElementById('summary-scan-pause'),stop=document.getElementById('summary-scan-stop');
+  if(start){
+    start.disabled=summaryScanRunning?!summaryScanPaused:(!accessToken||!metaSheetReady||!books.length||summaryScanQueue(document.getElementById('summary-scan-retry')?.checked||false).length===0);
+    start.textContent=summaryScanRunning?(summaryScanPaused?'Reprendre':'Scan en cours…'):'Démarrer le scan';
+  }
+  if(pause){pause.disabled=!summaryScanRunning;pause.textContent=summaryScanPaused?'Reprendre':'Pause';}
+  if(stop)stop.disabled=!summaryScanRunning;
+  const details=document.getElementById('summary-scan-errors');
+  if(details)details.hidden=!summaryScanErrors.length;
+  const list=document.getElementById('summary-scan-error-list');
+  const label=document.getElementById('summary-scan-error-summary');
+  if(label)label.textContent='Voir les erreurs ('+summaryScanErrors.length+')';
+  if(list)list.innerHTML=summaryScanErrors.slice(-30).map(item=>'<div class="maintenance-status">'+esc(item.title)+' — '+esc(item.message)+'</div>').join('');
+}
+async function persistBookSummaries(batch,status){
+  const writes=[];
+  for(const book of batch){
+    if(!book.rowNumber||book.sourceSheet==='Reliure'||book.custom)await persistBook(book);
+    const sheet=book.sourceSheet==='A TRIER'?'A TRIER':'Bibliothèque';
+    const row=Number(book.rowNumber);
+    if(!row)throw new Error('Ligne Google Sheets introuvable pour « '+(book.title||book.id)+' ».');
+    writes.push({range:"'"+sheet+"'!AQ"+row+":AT"+row,values:[[
+      book.summary||'',book.summarySource||'',book.summaryRetrievedAt||'',book.summaryScanAt||''
+    ]]});
+    dirtyBooks.delete(book.id);
+  }
+  if(writes.length)await updateValuesBatch(writes);
+  if(status)status.textContent='Enregistrement : '+batch.length+' résumé(s) ou résultat(s) de recherche sauvegardé(s).';
+}
+async function runBookSummaryScan(){
+  if(summaryScanRunning){if(summaryScanPaused){summaryScanPaused=false;renderSummaryScanProgress();}return;}
+  if(!accessToken||!metaSheetReady||!books.length){toast('Connecte-toi à Google Sheets avant de lancer le scan.');return;}
+  const configured={
+    google:!!document.getElementById('summary-source-google')?.checked,
+    openLibrary:!!document.getElementById('summary-source-openlibrary')?.checked,
+    bnf:!!document.getElementById('summary-source-bnf')?.checked
+  };
+  const hasGoogleKey=!!getGoogleBooksApiKey();
+  if(!configured.google&&!configured.openLibrary&&!configured.bnf){toast('Sélectionne au moins une source.');return;}
+  if(configured.google&&!hasGoogleKey)toast('Google Books sera ignoré : aucune clé API configurée.');
+  if((!configured.google||!hasGoogleKey)&&!configured.openLibrary&&!configured.bnf){toast('Configure une clé Google Books ou active Open Library / BnF.');return;}
+  const queue=summaryScanQueue(document.getElementById('summary-scan-retry')?.checked||false);
+  if(!queue.length){toast('Aucun livre sans résumé à analyser.');return;}
+  summaryScanRunning=true;summaryScanPaused=false;summaryScanStopRequested=false;
+  summaryScanStats={total:queue.length,processed:0,found:0,missing:0,errors:0};summaryScanErrors=[];
+  const status=document.getElementById('summary-scan-status');
+  let pending=[];
+  const waitPaused=async()=>{while(summaryScanPaused&&!summaryScanStopRequested){if(status)status.textContent='Scan en pause. Appuie sur Reprendre pour continuer.';await sleep(350);}};
+  const savePending=async()=>{
+    if(!pending.length)return;
+    const batch=pending;pending=[];
+    await persistBookSummaries(batch,status);
+  };
+  try{
+    await savePromise;
+    if(dirtyBooks.size||deletedBooks.size)throw new Error('Des modifications de livres sont encore en attente. Synchronise-les avant de lancer le scan.');
+    if(status)status.textContent='Démarrage : '+queue.length.toLocaleString('fr-FR')+' livre(s) à analyser.';
+    renderSummaryScanProgress();
+    for(let i=0;i<queue.length;i++){
+      await waitPaused();if(summaryScanStopRequested)break;
+      const book=queue[i],errors=[];
+      let result=null;
+      if(status)status.textContent='Recherche '+(i+1)+'/'+queue.length+' — '+book.title+' / '+book.author;
+      const sources=[
+        configured.google&&hasGoogleKey?['Google Books',searchGoogleBookSummary]:null,
+        configured.openLibrary?['Open Library',searchOpenLibraryBookSummary]:null,
+        configured.bnf?['BnF',searchBnfBookSummary]:null
+      ].filter(Boolean);
+      for(const [name,lookup] of sources){
+        if(result)break;
+        try{result=await lookup(book);}
+        catch(error){errors.push(name+' : '+String(error?.message||error).slice(0,300));}
+      }
+      book.summary=result?.description||'';
+      book.summarySource=result?.source||'';
+      book.summaryRetrievedAt=result?localDateStamp():'';
+      book.summaryScanAt=localDateStamp();
+      book.summaryScanResult=result?'trouvée':errors.length?'à réessayer : '+errors.join(' ; ').slice(0,400):'introuvable';
+      if(result)summaryScanStats.found++;
+      else if(errors.length){summaryScanStats.errors++;summaryScanErrors.push({title:book.title,message:errors.join(' ; ')});}
+      else summaryScanStats.missing++;
+      dirtyBooks.add(book.id);pending.push(book);summaryScanStats.processed++;
+      renderSummaryScanProgress();renderSummaryScanUI();
+      if(status)status.textContent='Traités '+summaryScanStats.processed+'/'+summaryScanStats.total+' — '+book.title+(result?' · résumé via '+result.source:errors.length?' · erreur à réessayer':' · aucun résumé trouvé');
+      if(pending.length>=5)await savePending();
+      if(i<queue.length-1)await sleep(900);
+    }
+    if(pending.length)await savePending();
+    if(status)status.textContent=summaryScanStopRequested
+      ?'Scan arrêté. Les résultats traités ont été enregistrés ; relance-le pour continuer.'
+      :summaryScanStats.processed===summaryScanStats.total
+        ?'Scan terminé. Les résumés trouvés et les résultats négatifs ont été enregistrés.'
+        :'Scan interrompu. Les résultats traités ont été enregistrés ; relance-le pour continuer.';
+  }catch(error){
+    let message=String(error?.message||error);
+    try{if(pending.length)await savePending();}catch(saveError){message+=' ; sauvegarde impossible : '+(saveError?.message||saveError);}
+    if(status)status.textContent='Erreur du scan : '+message+'. Les résultats déjà enregistrés sont conservés.';
+    toast('Scan des résumés interrompu : '+message);
+  }finally{
+    summaryScanRunning=false;summaryScanPaused=false;summaryScanStopRequested=false;
+    renderSummaryScanProgress();renderSummaryScanUI();renderBooks();
+  }
+}
+
 function renderMaintenance(){
   renderGoogleBooksKeyStatus();
   const summary=document.getElementById('cover-scan-summary');
