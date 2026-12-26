@@ -1009,7 +1009,7 @@ function renderGenreFilter(){
   const labelKeys=new Set(labels.map(genreKey));
   selectedGenreKeys=new Set([...selectedGenreKeys].filter(value=>labelKeys.has(genreKey(value))));
   const emojiByLabel=new Map(GENRE_TAXONOMY.map(item=>[genreKey(item.label),item.emoji]));
-  const parents=sortLabels([...new Set(Object.values(activeGenreParents))].filter(parent=>labels.some(label=>genreKey(label)===genreKey(parent))));
+  const parents=sortLabels([...new Set(Object.values(activeGenreParents))].filter(parent=>labels.some(label=>genreKey(activeGenreParents[label]||'')===genreKey(parent))));
   const option=label=>'<label class="genre-filter-option"><input type="checkbox" data-genre-filter="'+esc(label)+'" '+([...selectedGenreKeys].some(value=>genreKey(value)===genreKey(label))?'checked':'')+'><span class="genre-emoji">'+(emojiByLabel.get(genreKey(label))||'🏷️')+'</span><span>'+esc(label)+'</span><span class="genre-count">'+(counts.get(genreKey(label))||0)+'</span></label>';
   const grouped=new Set();
   const groups=parents.map(parent=>{
@@ -3584,9 +3584,10 @@ function importData(file){let r=new FileReader();r.onload=()=>{try{let d=JSON.pa
 document.querySelectorAll('.nav-item').forEach(n=>n.addEventListener('click',()=>goPage(n.dataset.page)));
 document.querySelectorAll('.quick-filter').forEach(n=>n.addEventListener('click',()=>setQuick(n.dataset.filter)));
 document.getElementById('search').addEventListener('input',()=>{currentPage=1;renderBooks()});['format-filter','year-filter','sort-select'].forEach(id=>document.getElementById(id).addEventListener('change',()=>{currentPage=1;renderBooks()}));
-let genreLongPressTimer=null,genreLongPressTriggered=false;
-document.getElementById('genre-filter-panel').addEventListener('pointerdown',event=>{if(!['touch','pen'].includes(event.pointerType))return;const option=event.target.closest('.genre-filter-option'),input=option?.querySelector('[data-genre-filter]');if(!input)return;clearTimeout(genreLongPressTimer);genreLongPressTimer=setTimeout(()=>{genreLongPressTriggered=true;editGenreLabelDirect(input.dataset.genreFilter);},650);});
-document.getElementById('genre-filter-panel').addEventListener('pointerup',()=>clearTimeout(genreLongPressTimer));
+let genreLongPressTimer=null,genreLongPressTriggered=false,genreLongPressStart=null;
+document.getElementById('genre-filter-panel').addEventListener('pointerdown',event=>{if(!['touch','pen'].includes(event.pointerType))return;const option=event.target.closest('.genre-filter-option'),input=option?.querySelector('[data-genre-filter]');if(!input)return;clearTimeout(genreLongPressTimer);genreLongPressStart={x:event.clientX,y:event.clientY};genreLongPressTimer=setTimeout(()=>{genreLongPressTriggered=true;editGenreLabelDirect(input.dataset.genreFilter);},650);});
+document.getElementById('genre-filter-panel').addEventListener('pointermove',event=>{if(!genreLongPressStart)return;if(Math.abs(event.clientX-genreLongPressStart.x)>10||Math.abs(event.clientY-genreLongPressStart.y)>10){clearTimeout(genreLongPressTimer);genreLongPressStart=null;}});
+document.getElementById('genre-filter-panel').addEventListener('pointerup',()=>{clearTimeout(genreLongPressTimer);genreLongPressStart=null;});
 document.getElementById('genre-filter-panel').addEventListener('pointercancel',()=>clearTimeout(genreLongPressTimer));
 document.getElementById('genre-filter-panel').addEventListener('click',event=>{if(genreLongPressTriggered){event.preventDefault();event.stopPropagation();genreLongPressTriggered=false;}},true);
 document.getElementById('genre-filter-panel').addEventListener('change',event=>{const input=event.target.closest('[data-genre-filter]');if(!input)return;if(input.checked)selectedGenreKeys.add(input.dataset.genreFilter);else selectedGenreKeys.delete(input.dataset.genreFilter);currentPage=1;renderBooks();});
