@@ -1,6 +1,6 @@
 name: Scan des résumés Reliure
 
-run-name: "Reliure — scan des résumés (simulation : \${{ inputs.dry_run }}, maximum : \${{ inputs.max_books }})"
+run-name: "Reliure — scan des résumés (simulation : ${{ inputs.dry_run }}, maximum : ${{ inputs.max_books }})"
 
 on:
   workflow_dispatch:
@@ -71,8 +71,8 @@ jobs:
       - name: Vérifier la configuration Google
         shell: bash
         env:
-          GCP_WORKLOAD_IDENTITY_PROVIDER: \${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
-          GCP_SERVICE_ACCOUNT: \${{ vars.GCP_SERVICE_ACCOUNT }}
+          GCP_WORKLOAD_IDENTITY_PROVIDER: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          GCP_SERVICE_ACCOUNT: ${{ vars.GCP_SERVICE_ACCOUNT }}
         run: |
           if [[ -z "$GCP_WORKLOAD_IDENTITY_PROVIDER" || -z "$GCP_SERVICE_ACCOUNT" ]]; then
             echo "::error::Configuration Google absente. Reprendre la configuration déjà utilisée par le scan des genres."
@@ -82,21 +82,21 @@ jobs:
       - name: Authentification Google sans clé privée
         uses: google-github-actions/auth@v3
         with:
-          workload_identity_provider: \${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
-          service_account: \${{ vars.GCP_SERVICE_ACCOUNT }}
+          workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.GCP_SERVICE_ACCOUNT }}
           create_credentials_file: true
 
       - name: Scanner et enregistrer les résumés
         env:
           SPREADSHEET_ID: "1UP7IRpCP5YMMM1rmhXBl25dFwCPftAE3LOm6fXnWH0Q"
-          GOOGLE_BOOKS_API_KEYS: \${{ secrets.GOOGLE_BOOKS_API_KEYS || secrets.GOOGLE_BOOKS_API_KEY }}
-          OPENLIBRARY_CONTACT_EMAIL: \${{ secrets.OPENLIBRARY_CONTACT_EMAIL }}
-          DRY_RUN: \${{ inputs.dry_run }}
-          MAX_BOOKS: \${{ inputs.max_books }}
-          RETRY_ALL: \${{ inputs.retry_all }}
-          INCLUDE_GOOGLE_BOOKS: \${{ inputs.include_google_books }}
-          INCLUDE_OPEN_LIBRARY: \${{ inputs.include_open_library }}
-          INCLUDE_BNF: \${{ inputs.include_bnf }}
+          GOOGLE_BOOKS_API_KEYS: ${{ secrets.GOOGLE_BOOKS_API_KEYS || secrets.GOOGLE_BOOKS_API_KEY }}
+          OPENLIBRARY_CONTACT_EMAIL: ${{ secrets.OPENLIBRARY_CONTACT_EMAIL }}
+          DRY_RUN: ${{ inputs.dry_run }}
+          MAX_BOOKS: ${{ inputs.max_books }}
+          RETRY_ALL: ${{ inputs.retry_all }}
+          INCLUDE_GOOGLE_BOOKS: ${{ inputs.include_google_books }}
+          INCLUDE_OPEN_LIBRARY: ${{ inputs.include_open_library }}
+          INCLUDE_BNF: ${{ inputs.include_bnf }}
           BATCH_SIZE: "5"
           MAX_RUNTIME_MINUTES: "335"
         run: node scripts/summary-scan.mjs
