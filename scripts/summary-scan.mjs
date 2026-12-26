@@ -694,7 +694,7 @@ function runSelfTests() {
   assert.equal(rows[0].title, "Titre enrichi");
   assert.equal(rows[0].author, "Auteur enrichi");
   assert.equal(rows[0].rowNumber, 2);
-  assert.equal(summaryScanQueue([
+  assert.deepEqual(summaryScanQueue([
     { title: "A", summary: "", summaryScanAt: "", summaryScanResult: "" },
     { title: "B", summary: "", summaryScanAt: "2026-01-01", summaryScanResult: "introuvable" },
     { title: "C", summary: "", summaryScanAt: "2026-01-01", summaryScanResult: "à réessayer : HTTP 500" },
