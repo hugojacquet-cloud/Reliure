@@ -980,13 +980,21 @@ function restoreGoogleSession(){
   });
   return true;
 }
+function libraryOperationRunning(){return !!(genreScanRunning||coverScanRunning||summaryScanRunning||isbnMatchRunning||isbnGroupClassificationRunning||nudgerImportRunning);}
+function blockLogoutDuringOperation(){
+  if(!libraryOperationRunning())return false;
+  toast('Un traitement est en cours. Arrête-le et attends la fin de l’enregistrement du dernier lot avant de te déconnecter.');
+  return true;
+}
 function logoutGoogle(){
+  if(blockLogoutDuringOperation())return false;
   clearGoogleAuthStorage();accessToken=null;accessTokenExpiresAt=0;metaSheetReady=false;
   books=[];invalidateBooksOrder();groups=[];metaRows={};metaCache={};selectedBookIds.clear();selectionMode=false;
   updateCounts();renderSidebarGroups();renderBooks();renderGroups();renderSummaryScanUI();renderMaintenance();setConnectionLabel('Déconnecté',false);
   document.querySelector('.avatar').textContent='ME';
 }
 function connectGoogle(){
+  if(blockLogoutDuringOperation())return;
   if(accessToken&&accessTokenExpiresAt>Date.now()+60000){logoutGoogle();return;}
   if(accessToken){accessToken=null;accessTokenExpiresAt=0;clearGoogleAuthStorage();}
   if(!window.google?.accounts?.oauth2){setConnectionLabel('Google indisponible',false);toast('Le module Google ne s’est pas chargé. Vérifie la connexion Internet puis recharge Reliure.');return;}
