@@ -273,7 +273,7 @@
 </main>
 </div>
 
-<div class="modal-backdrop" id="book-modal"><div class="modal"><div class="modal-head"><div><h2 id="book-modal-title">Ajouter un livre</h2><p>Complétez les informations de votre ouvrage.</p></div><button class="close-btn" data-close="book-modal">×</button></div><form id="book-form" class="modal-body"><input type="hidden" id="book-id"><div class="form-grid"><div class="field full"><label style="display:flex;align-items:center;gap:8px"><input type="checkbox" id="book-favorite" style="width:auto;accent-color:var(--green)"> Ajouter à mes favoris</label></div><div class="field full book-refresh-tools" id="book-refresh-tools" hidden><label>RELANCER LES RECHERCHES</label><div class="book-refresh-actions"><button type="button" class="secondary-btn" id="book-refresh-isbn">Infos ISBN</button><button type="button" class="secondary-btn" id="book-refresh-cover">Couverture</button><button type="button" class="secondary-btn" id="book-refresh-summary">Résumé</button><button type="button" class="secondary-btn" id="book-refresh-themes">Thèmes</button></div><p class="book-refresh-hint">Les informations ISBN actualisent le titre, l’auteur, l’année et le nombre de pages. La couverture se met à jour séparément. Clique sur Enregistrer pour conserver ces deux changements ; le résumé est sauvegardé immédiatement.</p></div>
+<div class="modal-backdrop" id="book-modal"><div class="modal"><div class="modal-head"><div><h2 id="book-modal-title">Ajouter un livre</h2><p>Complétez les informations de votre ouvrage.</p></div><button class="close-btn" data-close="book-modal">×</button></div><form id="book-form" class="modal-body"><input type="hidden" id="book-id"><div class="form-grid"><div class="field full"><label style="display:flex;align-items:center;gap:8px"><input type="checkbox" id="book-favorite" style="width:auto;accent-color:var(--green)"> Ajouter à mes favoris</label></div><div class="field full book-refresh-tools" id="book-refresh-tools" hidden><label>RELANCER LES RECHERCHES</label><div class="book-refresh-actions"><button type="button" class="secondary-btn" id="book-refresh-isbn">Infos ISBN</button><button type="button" class="secondary-btn" id="book-refresh-cover">Couverture</button><button type="button" class="secondary-btn" id="book-refresh-summary">Résumé</button><button type="button" class="secondary-btn" id="book-refresh-themes">Thèmes</button></div><p class="book-refresh-hint">Infos ISBN actualise le titre, l’auteur, l’année et les pages. Couverture et thèmes se recherchent séparément. Clique sur Enregistrer pour conserver les informations, la couverture et les thèmes ; le résumé est sauvegardé immédiatement.</p></div>
   <div class="field full"><label for="book-title">TITRE *</label><input id="book-title" required placeholder="Titre du livre"></div>
   <div class="field"><label for="book-author">AUTEUR *</label><input id="book-author" required placeholder="Prénom Nom"></div>
   <div class="field"><label for="book-isbn">ISBN</label><div class="isbn-actions"><input id="book-isbn" placeholder="978…"><button type="button" class="secondary-btn" id="lookup-isbn">Rechercher</button><button type="button" class="secondary-btn" id="scan-isbn">Scanner</button><button type="button" class="secondary-btn" id="search-cover-web">Recherche web</button></div></div><div class="field full"><label for="book-cover">URL DE LA COUVERTURE (facultatif)</label><input id="book-cover" type="url" placeholder="https://…"></div>
@@ -981,7 +981,7 @@ function restoreGoogleSession(){
 function logoutGoogle(){
   clearGoogleAuthStorage();accessToken=null;accessTokenExpiresAt=0;metaSheetReady=false;
   books=[];groups=[];metaRows={};metaCache={};selectedBookIds.clear();selectionMode=false;
-  updateCounts();renderSidebarGroups();renderBooks();renderGroups();renderSummaryScanUI();setConnectionLabel('Déconnecté',false);
+  updateCounts();renderSidebarGroups();renderBooks();renderGroups();renderSummaryScanUI();renderMaintenance();setConnectionLabel('Déconnecté',false);
   document.querySelector('.avatar').textContent='ME';
 }
 function connectGoogle(){
@@ -2982,7 +2982,11 @@ async function refreshBookSummary(){
   if(button){button.disabled=true;button.textContent='Recherche…';}
   const currentIsbn=cleanIsbn(document.getElementById('book-isbn').value),queryBook={...book,title:document.getElementById('book-title').value.trim()||book.title,author:document.getElementById('book-author').value.trim()||book.author,isbn:currentIsbn,isbn13:/^\d{13}$/.test(currentIsbn)?currentIsbn:'',isbn10:/^\d{9}[\dX]$/.test(currentIsbn)?currentIsbn:''};
   if(!queryBook.title){if(button){button.disabled=false;button.textContent='Résumé';}toast('Saisis un titre avant de rechercher un résumé.');return;}
-  const sources=[...(getGoogleBooksApiKey()?[['Google Books',searchGoogleBookSummary]]:[]),['Open Library',searchOpenLibraryBookSummary],['BnF',searchBnfBookSummary]];
+  const configured={google:!!document.getElementById('summary-source-google')?.checked,openLibrary:!!document.getElementById('summary-source-openlibrary')?.checked,bnf:!!document.getElementById('summary-source-bnf')?.checked};
+  const hasGoogleKey=!!getGoogleBooksApiKey();
+  if(configured.google&&!hasGoogleKey)toast('Google Books sera ignoré pour ce résumé : aucune clé API configurée.');
+  const sources=[...(configured.google&&hasGoogleKey?[['Google Books',searchGoogleBookSummary]]:[]),...(configured.openLibrary?[['Open Library',searchOpenLibraryBookSummary]]:[]),...(configured.bnf?[['BnF',searchBnfBookSummary]]:[])];
+  if(!sources.length){if(button){button.disabled=false;button.textContent='Résumé';}toast('Aucune source de résumé active. Vérifie les cases dans Entretien de la bibliothèque.');return;}
   const errors=[];
   try{
     await savePromise;
