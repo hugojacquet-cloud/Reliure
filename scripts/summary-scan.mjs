@@ -536,6 +536,7 @@ function mapSourceRows(rows, sheetName) {
 }
 function summaryScanQueue(books, retryAll = false) {
   return books.filter(book => {
+    if (book.sourceSheet === "A TRIER" || !getValidBookIsbn(book)) return false;
     if (!String(book.title || "").trim() || book.summary) return false;
     if (retryAll) return true;
     return !book.summaryScanAt || String(book.summaryScanResult || "").startsWith("à réessayer");
@@ -721,6 +722,13 @@ function runSelfTests() {
   assert.equal(summaryScanQueue([
     { title: "B", summary: "", summaryScanAt: "2026-01-01", summaryScanResult: "introuvable" }
   ], true).length, 1);
+  assert.equal(summaryScanQueue([
+    { title: "No ISBN", sourceSheet: "Bibliothèque", isbn: "", summary: "" },
+    { title: "A trier avec ISBN", sourceSheet: "A TRIER", isbn: "9781604594119", summary: "" }
+  ], true).length, 0);
+  assert.equal(summaryScanQueue([
+    { title: "Already has summary", sourceSheet: "Bibliothèque", isbn: "9781604594119", summary: "Résumé déjà enregistré." }
+  ], true).length, 0);
   log("Auto-tests réussis : ISBN, correspondances titre/auteur, notices BnF, données Google Sheets et reprise.");
 }
 
