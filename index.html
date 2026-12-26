@@ -572,6 +572,7 @@ const GENRE_TAXONOMY_META_KEY="__genre_taxonomy_v1";
 let activeGenreLabels=GENRE_TAXONOMY.map(item=>item.label);
 let activeGenreParents={...GENRE_PARENT_BY_CHILD};
 let genreAliasOverrides={};
+let genreTaxonomyCreatedLabels=[];
 let genreTaxonomyNeedsSync=false;
 let genreTaxonomyPreviousParents={...GENRE_PARENT_BY_CHILD};
 let genreManagerDraftRows=[];
@@ -1307,6 +1308,7 @@ function applyGenreTaxonomyConfig(config){
     if(Array.isArray(config.labels))activeGenreLabels=[...new Set(config.labels.map(value=>String(value||'').trim()).filter(Boolean))];
     if(config.parents&&typeof config.parents==='object'&&!Array.isArray(config.parents))activeGenreParents={...config.parents};
     if(config.aliases&&typeof config.aliases==='object'&&!Array.isArray(config.aliases))genreAliasOverrides={...config.aliases};
+    genreTaxonomyCreatedLabels=Array.isArray(config.createdLabels)?[...new Set(config.createdLabels.map(value=>String(value||'').trim()).filter(Boolean))]:[];
     genreTaxonomyNeedsSync=!!config.needsSync;
     genreTaxonomyPreviousParents=config.previousParents&&typeof config.previousParents==='object'?{...config.previousParents}:{...activeGenreParents};
   }
@@ -1405,13 +1407,17 @@ function updateGenreManagerParentSelect(rows){
 }
 function openGenreManager(){
   if(!accessToken||!metaSheetReady){toast('Connecte Google Sheets pour gérer la taxonomie partagée.');return false;}
-  // Le gestionnaire doit refléter uniquement les libellés réellement présents
-  // dans les livres. bookGenreValues ajoute déjà le genre parent d'un sous-genre.
+  // Afficher les catégories utilisées dans les livres et celles créées manuellement.
+  // Les anciennes entrées prédéfinies inutilisées restent ainsi masquées.
   const usedByKey=new Map();
   books.forEach(book=>bookGenreValues(book).forEach(label=>{
     const key=genreKey(label);
     if(key&&!usedByKey.has(key))usedByKey.set(key,label);
   }));
+  genreTaxonomyCreatedLabels.forEach(label=>{
+    const key=genreKey(label);
+    if(key&&!usedByKey.has(key))usedByKey.set(key,label);
+  });
   const labels=[...usedByKey.values()];
   genreManagerDraftRows=labels.map(label=>{
     const parentEntry=Object.entries(activeGenreParents).find(([child])=>genreKey(child)===genreKey(label));
@@ -1424,7 +1430,7 @@ function openGenreManager(){
   document.getElementById('genre-manager-new-label').value='';
   const status=document.getElementById('genre-manager-status');
   status.className='genre-manager-status';
-  status.textContent='Seuls les genres présents dans les livres sont affichés. Les modifications ne sont appliquées qu’après validation.';
+  status.textContent='Les genres utilisés dans les livres et les catégories créées manuellement sont affichés. Les modifications ne sont appliquées qu’après validation.';
   openModal('genre-manager-modal');
   return true;
 }
@@ -1531,7 +1537,9 @@ async function saveGenreManager(event){
     if(nextLabelKeys.has(genreKey(target)))nextAliases[key]=target;
     else delete nextAliases[key];
   });
-  const nextConfig={version:1,labels:nextLabels,parents:nextParents,aliases:nextAliases,previousParents:oldParents,needsSync:true,updatedAt:new Date().toISOString()};
+  const previousCreatedKeys=new Set(genreTaxonomyCreatedLabels.map(genreKey));
+  const nextCreatedLabels=rows.filter(row=>!row.original||previousCreatedKeys.has(genreKey(row.original))).map(row=>row.label);
+  const nextConfig={version:1,labels:nextLabels,parents:nextParents,aliases:nextAliases,createdLabels:nextCreatedLabels,previousParents:oldParents,needsSync:true,updatedAt:new Date().toISOString()};
   const changed=genreTaxonomyNeedsSync||JSON.stringify({labels:activeGenreLabels,parents:activeGenreParents,aliases:genreAliasOverrides})!==JSON.stringify({labels:nextLabels,parents:nextParents,aliases:nextAliases});
   if(!changed){closeModal('genre-manager-modal');toast('Aucune modification de la taxonomie.');return;}
   if(!confirm('Appliquer cette taxonomie à '+books.length.toLocaleString('fr-FR')+' livres ? Les catégories supprimées seront retirées des livres et les catégories fusionnées seront regroupées.'))return;
@@ -1546,6 +1554,7 @@ async function saveGenreManager(event){
     activeGenreLabels=nextLabels;
     activeGenreParents=nextParents;
     genreAliasOverrides=nextAliases;
+    genreTaxonomyCreatedLabels=nextCreatedLabels;
     genreTaxonomyNeedsSync=true;
     genreTaxonomyPreviousParents={...oldParents};
     const writeBooks=[],appendBooks=[];
