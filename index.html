@@ -136,6 +136,20 @@
   .bulk-danger-button{width:100%;min-height:44px}
 }
 
+
+/* Actions groupées sur les genres */
+.bulk-genre-zone{display:flex;flex-direction:column;gap:8px;padding:13px 14px;border:1px solid #dfe5dc;border-radius:12px;background:#f8faf7}
+.bulk-genre-heading{display:grid;gap:4px}
+.bulk-genre-heading strong{font-size:12px;color:var(--ink)}
+.bulk-genre-heading small,.bulk-genre-note{font-size:10px;line-height:1.45;color:var(--muted)}
+.bulk-genre-label{font-size:10px;font-weight:700;color:#69736a}
+.bulk-genre-zone select{width:100%;max-width:none;border:1px solid var(--line);border-radius:8px;background:#fffefa;padding:10px 11px;color:var(--ink);font:inherit;font-size:12px}
+.bulk-genre-buttons{display:flex;gap:9px;flex-wrap:wrap}
+.bulk-genre-buttons button{flex:1 1 160px}
+.bulk-genre-buttons button:disabled{opacity:.45;cursor:not-allowed}
+.bulk-genre-note{margin-top:-2px}
+@media(max-width:700px){.bulk-genre-zone{padding:12px}.bulk-genre-buttons{flex-direction:column}.bulk-genre-buttons button{width:100%;min-height:42px}}
+
 </style>
 </head>
 <body>
@@ -185,6 +199,13 @@
       <div class="bulk-main-actions-wrap">
         <div class="bulk-main-header"><strong id="bulk-count">0 livre sélectionné</strong><select id="bulk-group-target" aria-label="Choisir un groupe"><option value="">Choisir un groupe…</option></select></div>
         <div class="bulk-main-buttons"><button class="primary-btn" id="bulk-add-to-group" type="button">Ajouter au groupe</button><button class="secondary-btn" id="bulk-new-group" type="button">Créer un groupe</button><button class="secondary-btn" id="bulk-remove-from-group" type="button" hidden>Retirer du groupe</button><button class="secondary-btn" id="bulk-cancel" type="button">Annuler</button></div>
+      </div>
+      <div class="bulk-genre-zone" role="group" aria-labelledby="bulk-genre-title">
+        <div class="bulk-genre-heading"><strong id="bulk-genre-title">Modifier les genres de la sélection</strong><small>Appliquer un genre à tous les livres cochés, ou le retirer de tous.</small></div>
+        <label class="bulk-genre-label" for="bulk-genre-target">Genre à modifier</label>
+        <select id="bulk-genre-target" aria-label="Genre à modifier"><option value="">Choisir un genre…</option></select>
+        <div class="bulk-genre-buttons"><button class="secondary-btn" id="bulk-add-genre" type="button" disabled>＋ Ajouter ce genre</button><button class="secondary-btn" id="bulk-remove-genre" type="button" disabled>− Retirer ce genre</button></div>
+        <small class="bulk-genre-note">Retirer un genre parent retire aussi ses sous-genres associés.</small>
       </div>
       <div class="bulk-danger-zone" role="group" aria-labelledby="bulk-danger-title">
         <div class="bulk-danger-copy"><strong id="bulk-danger-title">Suppression définitive</strong><small>Supprime ces livres de Reliure et de Google Sheets. Cette action ne peut pas être annulée dans l’application.</small></div>
@@ -1158,13 +1179,19 @@ let pager=document.getElementById('pagination');pager.innerHTML=all.length>pageS
 updateBulkActions();
 }
 function updateBulkActions(filtered=filteredBooks()){
-  const bar=document.getElementById('bulk-actions'),btn=document.getElementById('toggle-select'),count=document.getElementById('bulk-count'),sel=document.getElementById('bulk-group-target');
+  const bar=document.getElementById('bulk-actions'),btn=document.getElementById('toggle-select'),count=document.getElementById('bulk-count'),sel=document.getElementById('bulk-group-target'),genreSel=document.getElementById('bulk-genre-target');
   if(!bar||!btn)return;bar.hidden=!selectionMode;btn.classList.toggle('active',selectionMode);btn.textContent=selectionMode?'Terminer':'Sélectionner';
   count.textContent=selectedBookIds.size+' livre'+(selectedBookIds.size!==1?'s':'')+' sélectionné'+(selectedBookIds.size!==1?'s':'');
   const previous=pendingGroupTarget||sel.value;sel.innerHTML='<option value="">Choisir un groupe…</option>'+groups.map(g=>`<option value="${esc(g.id)}">${esc(g.icon)} ${esc(g.name)}</option>`).join('');
   if(groups.some(g=>g.id===previous))sel.value=previous;
   document.getElementById('bulk-add-to-group').disabled=!selectedBookIds.size||!sel.value;
   document.getElementById('bulk-delete-selected').disabled=!selectedBookIds.size;
+  const previousGenre=genreSel.value;
+  const emojiByGenre=new Map(GENRE_TAXONOMY.map(item=>[genreKey(item.label),item.emoji]));
+  genreSel.innerHTML='<option value="">Choisir un genre…</option>'+getAllGenreLabels().map(label=>'<option value="'+esc(label)+'">'+(emojiByGenre.get(genreKey(label))||'🏷️')+' '+esc(label)+'</option>').join('');
+  if(getAllGenreLabels().some(label=>label===previousGenre))genreSel.value=previousGenre;
+  document.getElementById('bulk-add-genre').disabled=!selectedBookIds.size||!genreSel.value;
+  document.getElementById('bulk-remove-genre').disabled=!selectedBookIds.size||!genreSel.value;
   const removeFromGroupButton=document.getElementById('bulk-remove-from-group');
   const selectedInActiveGroup=activeGroup?books.filter(book=>selectedBookIds.has(book.id)&&(book.groups||[]).includes(activeGroup)).length:0;
   removeFromGroupButton.hidden=!selectionMode||!activeGroup;
@@ -1185,6 +1212,47 @@ function updateFilteredGroupActions(filtered=filteredBooks()){
 function toggleSelectionMode(force){selectionMode=typeof force==='boolean'?force:!selectionMode;if(!selectionMode){selectedBookIds.clear();pendingGroupTarget='';}renderBooks();}
 function toggleBookSelection(id){if(selectedBookIds.has(id))selectedBookIds.delete(id);else selectedBookIds.add(id);renderBooks();}
 function addSelectedToGroup(groupId){if(!groupId){toast('Choisissez un groupe.');return;}let count=0;books.forEach(b=>{if(selectedBookIds.has(b.id)){b.groups=[...(b.groups||[])];if(!b.groups.includes(groupId)){b.groups.push(groupId);dirtyBooks.add(b.id);count++;}}});if(!count){toast('Aucun livre à ajouter : les livres sélectionnés sont déjà dans ce groupe.');return;}selectedBookIds.clear();selectionMode=false;pendingGroupTarget='';refresh();toast(count+' livre'+(count!==1?'s ajoutés':' ajouté')+' au groupe');}
+function applyGenreToSelectedBooks(action){
+  const genreSelect=document.getElementById('bulk-genre-target');
+  const rawLabel=String(genreSelect?.value||'').trim();
+  if(!selectedBookIds.size){toast('Sélectionnez au moins un livre.');return;}
+  if(!rawLabel){toast('Choisissez un genre.');return;}
+  if(!['add','remove'].includes(action))return;
+  const label=canonicalGenreLabel(rawLabel),targetKey=genreKey(label);
+  if(!targetKey){toast('Genre invalide.');return;}
+  const targets=books.filter(book=>selectedBookIds.has(book.id));
+  const keysToRemove=new Set([targetKey]);
+  if(action==='remove'){
+    Object.entries(activeGenreParents).forEach(([child,parent])=>{
+      if(genreKey(parent)===targetKey)keysToRemove.add(genreKey(child));
+    });
+  }
+  let changed=0;
+  targets.forEach(book=>{
+    const current=bookGenreValues(book);
+    const next=action==='add'
+      ?normalizeGenreLabels([...current,label])
+      :normalizeGenreLabels(current.filter(value=>!keysToRemove.has(genreKey(value))));
+    const oldPrimary=canonicalGenreLabel(book.genre||'');
+    const primary=next.find(value=>genreKey(value)===genreKey(oldPrimary))||next[0]||'';
+    const source=next.join(', ');
+    const oldGenres=Array.isArray(book.genres)?book.genres:[];
+    if(JSON.stringify(oldGenres)===JSON.stringify(next)&&String(book.genre||'')===primary&&String(book.genreSource||'')===source)return;
+    book.genres=next;
+    book.genre=primary;
+    book.genreSource=source;
+    dirtyBooks.add(book.id);
+    changed++;
+  });
+  if(!changed){
+    toast(action==='add'
+      ?'Ce genre est déjà présent sur tous les livres sélectionnés.'
+      :'Aucun des livres sélectionnés ne porte ce genre.');
+    return;
+  }
+  refresh();
+  toast(changed.toLocaleString('fr-FR')+' livre'+(changed!==1?'s mis à jour':' mis à jour')+' : genre « '+label+' '+(action==='add'?'ajouté':'retiré')+' »'+(changed<targets.length?' ('+changed+' sur '+targets.length+').':'.'));
+}
 function addFilteredBooksToGroup(groupId){
   if(!groupId){toast('Choisissez un groupe.');return;}
   const matching=filteredBooks();let count=0;
@@ -4315,6 +4383,8 @@ document.getElementById('toggle-select').onclick=()=>toggleSelectionMode();
 document.getElementById('bulk-cancel').onclick=()=>toggleSelectionMode(false);
 document.getElementById('bulk-group-target').onchange=()=>{pendingGroupTarget=document.getElementById('bulk-group-target').value;updateBulkActions()};
 document.getElementById('bulk-add-to-group').onclick=()=>addSelectedToGroup(document.getElementById('bulk-group-target').value);
+document.getElementById('bulk-add-genre').onclick=()=>applyGenreToSelectedBooks('add');
+document.getElementById('bulk-remove-genre').onclick=()=>applyGenreToSelectedBooks('remove');
 document.getElementById('bulk-delete-selected').onclick=deleteSelectedBooks;
 document.getElementById('bulk-remove-from-group').onclick=removeSelectedFromActiveGroup;
 document.getElementById('filtered-group-target').onchange=()=>updateFilteredGroupActions();
@@ -4367,7 +4437,7 @@ document.getElementById('stop-scanner').onclick=stopBarcodeScanner;
 document.getElementById('scanner-manual').onclick=()=>{stopBarcodeScanner();closeModal('scanner-modal');document.getElementById('book-isbn').focus()};
 document.querySelectorAll('[data-close="scanner-modal"]').forEach(b=>b.addEventListener('click',stopBarcodeScanner));
 document.getElementById('scanner-modal').addEventListener('click',e=>{if(e.target.id==='scanner-modal')stopBarcodeScanner()});
-initIsbnSourceSettings();initGenreSourceSettings();setupInstallPrompt();if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('./service-worker.js?v=71',{updateViaCache:'none'}).then(reg=>reg.update()).catch(err=>console.warn('Actualisation du cache Reliure impossible :',err)));
+initIsbnSourceSettings();initGenreSourceSettings();setupInstallPrompt();if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('./service-worker.js?v=72',{updateViaCache:'none'}).then(reg=>reg.update()).catch(err=>console.warn('Actualisation du cache Reliure impossible :',err)));
 setConnectionLabel('Non connecté',false);updateCounts();renderSidebarGroups();renderBooks();renderGroups();renderMaintenance();restoreGoogleSession();
 </script>
 </body>
