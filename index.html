@@ -1145,7 +1145,7 @@ function renderGenreFilter(){
 }
 function populateFilters(){
   const formats=[...new Set(books.map(b=>b.format).filter(Boolean))].sort(),years=[...new Set(books.map(b=>b.year).filter(Boolean))].sort((a,b)=>Number(b)-Number(a));
-  const authors=[...new Set(books.map(b=>String(b.author||'').trim()).filter(Boolean))].sort((a,b)=>new Intl.Collator('fr',{sensitivity:'base'}).compare(a,b));
+  const authorCollator=new Intl.Collator('fr',{sensitivity:'base'}),authors=[...new Set(books.map(b=>String(b.author||'').trim()).filter(Boolean))].sort((a,b)=>authorCollator.compare(a,b));
   const f=document.getElementById('format-filter'),y=document.getElementById('year-filter'),author=document.getElementById('author-filter'),fv=f.value,yv=y.value,av=author.value;
   f.innerHTML='<option value="">Tous les formats</option>'+formats.map(x=>'<option value="'+esc(x)+'">'+esc(x)+'</option>').join('');
   y.innerHTML='<option value="">Toutes les années</option>'+years.map(x=>'<option value="'+x+'">'+x+'</option>').join('');
