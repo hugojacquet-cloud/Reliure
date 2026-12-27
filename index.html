@@ -137,25 +137,36 @@
 }
 
 
-/* Actions groupées sur les genres */
-.bulk-genre-zone{display:flex;flex-direction:column;gap:8px;padding:13px 14px;border:1px solid #dfe5dc;border-radius:12px;background:#f8faf7}
-.bulk-genre-heading{display:grid;gap:4px}
-.bulk-genre-heading strong{font-size:12px;color:var(--ink)}
-.bulk-genre-heading small,.bulk-genre-note{font-size:10px;line-height:1.45;color:var(--muted)}
+/* Actions groupées sur les genres : repliées par défaut pour préserver l'espace */
+.bulk-genre-disclosure{border:1px solid #dfe5dc;border-radius:12px;background:#f8faf7;min-width:0}
+.bulk-genre-disclosure>summary{list-style:none;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 14px;cursor:pointer}
+.bulk-genre-disclosure>summary::-webkit-details-marker{display:none}
+.bulk-genre-summary-copy{display:grid;gap:3px;min-width:0}
+.bulk-genre-summary-copy strong{font-size:12px;color:var(--ink)}
+.bulk-genre-summary-copy small{font-size:10px;line-height:1.4;color:var(--muted)}
+.bulk-genre-chevron{font-size:18px;color:#748174;transition:transform .15s}
+.bulk-genre-disclosure[open] .bulk-genre-chevron{transform:rotate(180deg)}
+.bulk-genre-zone{display:flex;flex-direction:column;gap:8px;padding:0 14px 13px}
 .bulk-genre-label{font-size:10px;font-weight:700;color:#69736a}
 .bulk-genre-zone select{width:100%;max-width:none;border:1px solid var(--line);border-radius:8px;background:#fffefa;padding:10px 11px;color:var(--ink);font:inherit;font-size:12px}
 .bulk-genre-buttons{display:flex;gap:9px;flex-wrap:wrap}
-.bulk-genre-buttons button{flex:1 1 160px}
+.bulk-genre-buttons button{flex:1 1 160px;min-height:42px}
 .bulk-genre-buttons button:disabled{opacity:.45;cursor:not-allowed}
-.bulk-genre-note{margin-top:-2px}
-@media(max-width:700px){.bulk-genre-zone{padding:12px}.bulk-genre-buttons{flex-direction:column}.bulk-genre-buttons button{width:100%;min-height:42px}}
+.bulk-genre-note{font-size:10px;line-height:1.45;color:var(--muted);margin:0}
+@media(max-width:700px){
+  #bulk-actions{position:relative;bottom:auto;z-index:1;max-height:none}
+  .bulk-genre-disclosure>summary{padding:11px 12px}
+  .bulk-genre-zone{padding:0 12px 12px}
+  .bulk-genre-buttons{flex-direction:row}
+  .bulk-genre-buttons button{flex:1 1 calc(50% - 5px);min-width:0;width:auto;padding:10px 8px;font-size:11px}
+}
 
 </style>
 </head>
 <body>
 <div class="app">
 <aside class="sidebar" id="sidebar">
-  <div class="brand"><div class="brand-mark">R</div><div><div class="brand-name">Reliure</div><div class="brand-sub">Bibliothèque personnelle</div><div class="brand-version">Version 1.4.47 · 27/12/2026</div></div></div>
+  <div class="brand"><div class="brand-mark">R</div><div><div class="brand-name">Reliure</div><div class="brand-sub">Bibliothèque personnelle</div><div class="brand-version">Version 1.4.48 · 27/12/2026</div></div></div>
   <div class="nav-label">Ma collection</div>
   <button class="nav-item active" data-page="library"><span class="nav-icon">▤</span> Tous les livres <span class="nav-count" id="side-total">0</span></button>
   <button class="nav-item" data-page="reading"><span class="nav-icon">◷</span> En cours de lecture <span class="nav-count" id="side-reading">0</span></button>
@@ -200,13 +211,15 @@
         <div class="bulk-main-header"><strong id="bulk-count">0 livre sélectionné</strong><select id="bulk-group-target" aria-label="Choisir un groupe"><option value="">Choisir un groupe…</option></select></div>
         <div class="bulk-main-buttons"><button class="primary-btn" id="bulk-add-to-group" type="button">Ajouter au groupe</button><button class="secondary-btn" id="bulk-new-group" type="button">Créer un groupe</button><button class="secondary-btn" id="bulk-remove-from-group" type="button" hidden>Retirer du groupe</button><button class="secondary-btn" id="bulk-cancel" type="button">Annuler</button></div>
       </div>
-      <div class="bulk-genre-zone" role="group" aria-labelledby="bulk-genre-title">
-        <div class="bulk-genre-heading"><strong id="bulk-genre-title">Modifier les genres de la sélection</strong><small>Appliquer un genre à tous les livres cochés, ou le retirer de tous.</small></div>
-        <label class="bulk-genre-label" for="bulk-genre-target">Genre à modifier</label>
-        <select id="bulk-genre-target" aria-label="Genre à modifier"><option value="">Choisir un genre…</option></select>
-        <div class="bulk-genre-buttons"><button class="secondary-btn" id="bulk-add-genre" type="button" disabled>＋ Ajouter ce genre</button><button class="secondary-btn" id="bulk-remove-genre" type="button" disabled>− Retirer ce genre</button></div>
-        <small class="bulk-genre-note">Retirer un genre parent retire aussi ses sous-genres associés.</small>
-      </div>
+      <details class="bulk-genre-disclosure" id="bulk-genre-disclosure">
+        <summary><span class="bulk-genre-summary-copy"><strong>Modifier les genres de la sélection</strong><small>Ajouter ou retirer un genre</small></span><span class="bulk-genre-chevron" aria-hidden="true">⌄</span></summary>
+        <div class="bulk-genre-zone">
+          <label class="bulk-genre-label" for="bulk-genre-target">Genre à modifier</label>
+          <select id="bulk-genre-target" aria-label="Genre à modifier"><option value="">Choisir un genre…</option></select>
+          <div class="bulk-genre-buttons"><button class="secondary-btn" id="bulk-add-genre" type="button" disabled>＋ Ajouter ce genre</button><button class="secondary-btn" id="bulk-remove-genre" type="button" disabled>− Retirer ce genre</button></div>
+          <small class="bulk-genre-note">Retirer un genre parent retire aussi ses sous-genres associés.</small>
+        </div>
+      </details>
       <div class="bulk-danger-zone" role="group" aria-labelledby="bulk-danger-title">
         <div class="bulk-danger-copy"><strong id="bulk-danger-title">Suppression définitive</strong><small>Supprime ces livres de Reliure et de Google Sheets. Cette action ne peut pas être annulée dans l’application.</small></div>
         <button class="danger-btn bulk-danger-button" id="bulk-delete-selected" type="button"><span aria-hidden="true">⌫</span> Supprimer la sélection</button>
@@ -4443,7 +4456,7 @@ document.getElementById('stop-scanner').onclick=stopBarcodeScanner;
 document.getElementById('scanner-manual').onclick=()=>{stopBarcodeScanner();closeModal('scanner-modal');document.getElementById('book-isbn').focus()};
 document.querySelectorAll('[data-close="scanner-modal"]').forEach(b=>b.addEventListener('click',stopBarcodeScanner));
 document.getElementById('scanner-modal').addEventListener('click',e=>{if(e.target.id==='scanner-modal')stopBarcodeScanner()});
-initIsbnSourceSettings();initGenreSourceSettings();setupInstallPrompt();if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('./service-worker.js?v=72',{updateViaCache:'none'}).then(reg=>reg.update()).catch(err=>console.warn('Actualisation du cache Reliure impossible :',err)));
+initIsbnSourceSettings();initGenreSourceSettings();setupInstallPrompt();if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('./service-worker.js?v=73',{updateViaCache:'none'}).then(reg=>reg.update()).catch(err=>console.warn('Actualisation du cache Reliure impossible :',err)));
 setConnectionLabel('Non connecté',false);updateCounts();renderSidebarGroups();renderBooks();renderGroups();renderMaintenance();restoreGoogleSession();
 </script>
 </body>
