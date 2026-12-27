@@ -36,14 +36,15 @@ const missingIds = referencedIds.filter(id => !idSet.has(id));
 assert.deepEqual(missingIds, [], "Références getElementById sans élément : " + missingIds.join(", "));
 
 // Le filtre auteur doit proposer les auteurs existants et participer au filtrage/réinitialisation.
-assert.ok(idSet.has("author-filter") && idSet.has("author-filter-options"),
-  "Le filtre auteur et sa liste de suggestions doivent exister.");
+assert.ok(idSet.has("author-filter") && html.includes('<select id="author-filter"'),
+  "Le filtre auteur doit être un menu déroulant.");
 assert.ok(inlineScripts[0][2].includes("books.map(b=>String(b.author||'').trim())") &&
-  inlineScripts[0][2].includes("b.author||'').toLocaleLowerCase('fr-FR').includes(author)"),
-  "Le filtre auteur doit être alimenté par les auteurs et filtrer les livres.");
-assert.ok(inlineScripts[0][2].includes("author-filter').addEventListener('input'") &&
+  inlineScripts[0][2].includes("authors.map(name=>'<option value=\"'+esc(name)+'\">'+esc(name)+'</option>')") &&
+  inlineScripts[0][2].includes("String(b.author||'').trim()===author"),
+  "Le menu auteur doit lister les auteurs existants et filtrer par auteur exact.");
+assert.ok(inlineScripts[0][2].includes("author-filter').addEventListener('change'") &&
   inlineScripts[0][2].includes("'author-filter'].forEach"),
-  "Le filtre auteur doit se mettre à jour à la saisie et être réinitialisable.");
+  "Le filtre auteur doit réagir au choix et être réinitialisable.");
 
 // Navigation must point to an existing page; three quick views intentionally reuse the library page.
 for (const match of html.matchAll(/data-page=["']([^"']+)["']/g)) {
