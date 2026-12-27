@@ -71,6 +71,10 @@ assert.ok(html.includes(".bulk-danger-zone{") && html.includes("border:2px solid
 for (const id of ["bulk-genre-target", "bulk-add-genre", "bulk-remove-genre"]) {
   assert.ok(idSet.has(id), "Action groupée sur les genres absente : " + id);
 }
+assert.ok(inlineScripts[0][2].includes("bulk-genre-target').onchange") &&
+  inlineScripts[0][2].includes("bulk-add-genre').disabled=!ready") &&
+  inlineScripts[0][2].includes("bulk-remove-genre').disabled=!ready"),
+  "Les boutons groupés de genre doivent s'activer dès qu'un genre est choisi.");
 assert.ok(inlineScripts[0][2].includes("function applyGenreToSelectedBooks(action)") &&
   inlineScripts[0][2].includes("bookGenreValues(book)") &&
   inlineScripts[0][2].includes("normalizeGenreLabels([...current,label])"),
