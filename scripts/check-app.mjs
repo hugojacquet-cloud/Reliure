@@ -55,6 +55,18 @@ assert.ok(cache, "Nom du cache du service worker introuvable.");
 assert.equal(registration[1], cache[1], "Version du service worker différente entre index.html et service-worker.js.");
 assert.ok(worker.includes("./index.html"), "Le shell PWA doit mettre index.html en cache.");
 
+// La suppression définitive doit être isolée visuellement des actions de groupe.
+const bulkStart = html.indexOf('<div id="bulk-actions"');
+const filteredStart = html.indexOf('<div id="filtered-group-actions"', bulkStart);
+assert.ok(bulkStart >= 0 && filteredStart > bulkStart, "La barre de sélection groupée est introuvable.");
+const bulkMarkup = html.slice(bulkStart, filteredStart);
+assert.match(bulkMarkup, /<div class="bulk-danger-zone"[^>]*>[\s\S]*?<button class="danger-btn bulk-danger-button" id="bulk-delete-selected"/,
+  "Le bouton de suppression doit être contenu dans une zone dangereuse distincte.");
+assert.ok(bulkMarkup.indexOf('class="bulk-danger-zone"') > bulkMarkup.indexOf('class="bulk-main-buttons"'),
+  "La zone de suppression doit venir après les actions ordinaires.");
+assert.ok(html.includes(".bulk-danger-zone{") && html.includes("border:2px solid #c45b50"),
+  "La zone de suppression doit avoir un cadre rouge renforcé.");
+
 // The book-edit refresh actions and all maintenance workflows must stay wired.
 for (const id of ["bulk-delete-selected", "bulk-remove-from-group", "filtered-group-actions", "filtered-group-count", "filtered-group-target", "filtered-add-to-group", "group-remove-books-wrap", "group-remove-books-count", "remove-group-books", "group-delete-books-wrap", "group-delete-books-count", "delete-group-books"]) {
   assert.ok(idSet.has(id), "Action de tri groupé absente : " + id);
