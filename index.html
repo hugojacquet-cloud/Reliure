@@ -26,7 +26,7 @@
 .section-head{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:13px}.section-title{font-family:'Playfair Display',serif;font-size:21px;font-weight:600;margin:0}.section-note{font-size:11px;color:#90958d;margin-left:8px}.quick-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:18px}.quick-filter{padding:8px 13px;border-radius:20px;background:transparent;border:1px solid #e2e3dc;color:#737b72;font-size:12px;font-weight:600;transition:.15s}.quick-filter:hover{border-color:#aebfb2;color:var(--green)}.quick-filter.active{background:var(--green);border-color:var(--green);color:#fff}.quick-filter .num{opacity:.68;margin-left:5px;font-size:10px}.toolbar{display:flex;align-items:center;justify-content:space-between;gap:14px;margin-bottom:18px}.toolbar-left,.toolbar-right{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.select-wrap select{appearance:none;border:1px solid var(--line);background:var(--paper);border-radius:9px;padding:9px 29px 9px 11px;color:#626b63;font-size:11px;cursor:pointer;background-image:linear-gradient(45deg,transparent 50%,#788078 50%),linear-gradient(135deg,#788078 50%,transparent 50%);background-position:calc(100% - 13px) 13px,calc(100% - 9px) 13px;background-size:4px 4px;background-repeat:no-repeat}.view-switch{display:flex;background:#ebece5;padding:3px;border-radius:9px;gap:2px}.view-switch button{border:0;background:transparent;width:31px;height:29px;border-radius:7px;color:#8a9289}.view-switch button.active{background:white;color:var(--green);box-shadow:0 2px 5px #0000000c}.result-count{font-size:11px;color:#92978f;margin-left:4px}.book-grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:23px 17px}.book-card{min-width:0;position:relative;cursor:pointer}.cover-wrap{position:relative;margin-bottom:11px}.cover{height:214px;width:100%;border-radius:5px 10px 10px 5px;position:relative;overflow:hidden;box-shadow:4px 7px 13px #252d2920;display:flex;flex-direction:column;justify-content:space-between;padding:18px 15px;color:#fff;isolation:isolate;transition:transform .23s,box-shadow .23s}.cover:before{content:"";position:absolute;z-index:-1;left:7px;top:0;bottom:0;width:2px;background:#ffffff48;box-shadow:3px 0 5px #00000019}.cover:after{content:"";position:absolute;z-index:-1;inset:0;background:linear-gradient(115deg,#ffffff18 0%,transparent 36%,#00000012 100%)}.book-card:hover .cover{transform:translateY(-4px) rotate(-.5deg);box-shadow:5px 13px 18px #252d2925}.cover-kicker{font-size:8px;letter-spacing:1.9px;text-transform:uppercase;opacity:.8}.cover-title{font-family:'Playfair Display',serif;font-size:21px;line-height:1.12;letter-spacing:-.35px;text-shadow:0 1px 5px #00000017;overflow-wrap:anywhere}.cover-author{font-size:9px;letter-spacing:.7px;text-transform:uppercase;opacity:.8}.cover-seal{position:absolute;right:12px;top:50px;width:46px;height:46px;border:1px solid #ffffff72;border-radius:50%;display:grid;place-items:center;font-family:Georgia,serif;font-size:20px;color:#ffffffb5}.cover-spine{position:absolute;left:0;top:0;bottom:0;width:10px;background:#00000013;border-right:1px solid #ffffff25}.favorite{position:absolute;right:9px;top:9px;width:29px;height:29px;border:0;border-radius:50%;background:#fffefaed;color:#9b9d94;display:grid;place-items:center;font-size:14px;opacity:0;transition:.15s}.book-card:hover .favorite,.favorite.on{opacity:1}.favorite.on{color:#c87558}.status-tag{position:absolute;left:9px;bottom:9px;border-radius:20px;padding:5px 8px;font-size:9px;font-weight:700;background:#fffefaed;color:#556257}.status-tag.reading{color:#9a603f}.book-meta{padding:0 2px}.book-title{font-family:'Playfair Display',serif;font-size:16px;line-height:1.22;margin:0 0 4px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.book-author{font-size:11px;color:#8a9088;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.book-bottom{display:flex;align-items:center;justify-content:space-between;margin-top:8px}.book-genre{font-size:9px;letter-spacing:.4px;text-transform:uppercase;color:#9a9e96}.book-rating{font-size:10px;color:#a17e45}.empty-state{grid-column:1/-1;background:var(--paper);border:1px dashed #d9ddd4;border-radius:16px;padding:55px 20px;text-align:center;color:#858d83}.empty-icon{font-size:30px;margin-bottom:10px}.empty-state h3{font-family:'Playfair Display',serif;color:#3b4a40;font-size:21px;margin:0 0 7px}.empty-state p{margin:0 0 18px;font-size:12px}
 .book-list{display:flex;flex-direction:column;border:1px solid var(--line);background:var(--paper);border-radius:15px;overflow:hidden}.list-row{display:grid;grid-template-columns:49px minmax(140px,2fr) minmax(90px,1fr) 100px 95px 34px;align-items:center;gap:14px;padding:10px 15px;border-bottom:1px solid #efeee8;cursor:pointer}.list-row:last-child{border-bottom:0}.list-row:hover{background:#fafaf5}.mini-cover{width:39px;height:52px;border-radius:3px;box-shadow:2px 3px 6px #0002;overflow:hidden;flex:none}.mini-cover img{display:block;width:100%;height:100%;object-fit:cover}.list-book-title{font-family:'Playfair Display',serif;font-size:14px;font-weight:600}.list-sub{font-size:10px;color:#90968e;margin-top:3px}.list-cell{font-size:11px;color:#757e75}.list-status{display:inline-block;background:#edf2ed;color:#56715e;padding:5px 8px;border-radius:20px;font-size:9px;font-weight:700}.list-status.reading{background:#f7ede5;color:#a76b47}.list-status.wishlist{background:#f0eef6;color:#81769c}
 .page{display:none}.page.active{display:block}.page-intro{margin:2px 0 25px}.group-cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}.group-card{background:var(--paper);border:1px solid var(--line);padding:19px;border-radius:15px;cursor:pointer;transition:.18s}.group-card:hover{transform:translateY(-2px);box-shadow:var(--shadow);border-color:#d3ddd4}.group-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:18px}.group-symbol{height:38px;width:38px;border-radius:12px;display:grid;place-items:center;font-size:16px;background:#edf2ed}.group-card h3{font-family:'Playfair Display',serif;font-size:18px;margin:0 0 4px}.group-card p{font-size:11px;color:#90968e;margin:0}.group-mini-covers{display:flex;margin-top:15px;padding-left:4px}.group-mini-covers span{height:45px;width:31px;border-radius:3px;margin-left:-4px;border:2px solid var(--paper);box-shadow:1px 2px 4px #0002}.group-card.add-card{border-style:dashed;display:grid;place-items:center;min-height:155px;color:#7b887d}.add-circle{width:38px;height:38px;border-radius:50%;border:1px solid #dce2da;display:grid;place-items:center;font-size:20px;margin-bottom:9px}.add-card strong{font-size:12px}.stats-layout{display:grid;grid-template-columns:1.25fr 1fr;gap:15px}.panel{background:var(--paper);border:1px solid var(--line);border-radius:15px;padding:20px}.panel h3{font-family:'Playfair Display',serif;font-weight:600;font-size:18px;margin:0 0 17px}.bar-row{display:grid;grid-template-columns:90px 1fr 30px;align-items:center;gap:10px;margin:13px 0}.bar-label{font-size:11px;color:#70786f}.bar-track{height:7px;border-radius:9px;background:#eff0e9;overflow:hidden}.bar-fill{height:100%;border-radius:9px;background:#78937e}.bar-val{font-size:10px;color:#969b93;text-align:right}.year-stat{display:flex;align-items:baseline;gap:9px;margin:8px 0 19px}.year-stat strong{font-family:'Playfair Display',serif;font-size:42px;font-weight:500}.year-stat span{font-size:11px;color:#91978e}
-.modal-backdrop{display:none;position:fixed;inset:0;background:#1f2925a8;z-index:20;align-items:center;justify-content:center;padding:20px;backdrop-filter:blur(4px)}.modal-backdrop.open{display:flex}.modal{width:min(650px,100%);max-height:92vh;overflow:auto;background:var(--paper);border-radius:20px;box-shadow:0 24px 70px #0004;animation:rise .18s ease}.modal.small{width:min(480px,100%)}@keyframes rise{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}.modal-head{display:flex;justify-content:space-between;align-items:start;padding:23px 25px 15px;border-bottom:1px solid #efeee8}.modal-head h2{font-family:'Playfair Display',serif;font-size:24px;margin:0}.modal-head p{font-size:11px;color:#90968e;margin:5px 0 0}.close-btn{border:0;background:#f1f1eb;border-radius:9px;width:32px;height:32px;color:#747c73;font-size:17px}.modal-body{padding:20px 25px 25px}.form-grid{display:grid;grid-template-columns:1fr 1fr;gap:13px}.field{display:flex;flex-direction:column;gap:6px}.field.full{grid-column:1/-1}.book-refresh-tools[hidden]{display:none!important}.book-refresh-actions{display:flex;gap:8px;flex-wrap:wrap}.book-refresh-actions button{font-size:10px;padding:8px 11px}.book-refresh-hint{margin:2px 0 0;color:#8b9389;font-size:10px;line-height:1.45}.field label{font-size:10px;font-weight:700;letter-spacing:.4px;color:#69736a}.field input,.field select,.field textarea{width:100%;border:1px solid #e5e6de;background:#fffefa;border-radius:9px;padding:10px 11px;color:var(--ink);font-size:12px}.field textarea{min-height:75px;resize:vertical}.field input:focus,.field select:focus,.field textarea:focus{outline:none;border-color:#a7bcaa;box-shadow:0 0 0 3px #e4ede5}.group-checks{display:flex;flex-wrap:wrap;gap:7px}.group-check{display:flex;align-items:center;gap:6px;background:#f2f3ed;border-radius:8px;padding:7px 9px;font-size:10px;color:#5f6b61}.group-check input{accent-color:var(--green)}.modal-actions{display:flex;justify-content:space-between;align-items:center;margin-top:20px;gap:10px}.modal-actions-right{display:flex;gap:8px}.danger-btn{border:0;background:transparent;color:#b56b58;font-size:11px;font-weight:700;padding:9px}.detail-layout{display:grid;grid-template-columns:155px 1fr;gap:24px;padding:24px}.detail-cover{height:225px;width:155px;border-radius:5px 11px 11px 5px;box-shadow:5px 8px 17px #0002;position:relative;display:flex;flex-direction:column;justify-content:space-between;padding:15px;color:white;overflow:hidden}.detail-cover .cover-title{font-size:23px}.detail-info h2{font-family:'Playfair Display',serif;font-size:25px;line-height:1.15;margin:1px 0 5px}.detail-author{color:#899188;font-size:12px;margin-bottom:15px}.detail-tags{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 15px}.pill{font-size:9px;padding:5px 8px;background:#edf2ed;border-radius:20px;color:#56705e}.detail-facts{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;margin:14px 0}.fact{border-top:1px solid #eeeee7;padding-top:8px}.fact span{font-size:9px;text-transform:uppercase;letter-spacing:.7px;color:#9a9f96;display:block;margin-bottom:4px}.fact strong{font-size:11px;font-weight:600}.detail-notes{font-size:11px;color:#777f76;line-height:1.65;margin-top:13px}.detail-footer{padding:0 24px 23px;display:flex;justify-content:space-between;gap:8px;align-items:center}.toast{position:fixed;bottom:22px;left:50%;transform:translate(-50%,20px);background:#263a2e;color:#fff;padding:11px 16px;border-radius:10px;font-size:11px;box-shadow:var(--shadow);opacity:0;pointer-events:none;transition:.22s;z-index:40}.toast.show{opacity:1;transform:translate(-50%,0)}.mobile-menu{display:none}
+.modal-backdrop{display:none;position:fixed;inset:0;background:#1f2925a8;z-index:20;align-items:center;justify-content:center;padding:20px;backdrop-filter:blur(4px)}.modal-backdrop.open{display:flex}.modal{width:min(650px,100%);max-height:92vh;overflow:auto;background:var(--paper);border-radius:20px;box-shadow:0 24px 70px #0004;animation:rise .18s ease}.modal.small{width:min(480px,100%)}@keyframes rise{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}.modal-head{display:flex;justify-content:space-between;align-items:start;padding:23px 25px 15px;border-bottom:1px solid #efeee8}.modal-head h2{font-family:'Playfair Display',serif;font-size:24px;margin:0}.modal-head p{font-size:11px;color:#90968e;margin:5px 0 0}.close-btn{border:0;background:#f1f1eb;border-radius:9px;width:32px;height:32px;color:#747c73;font-size:17px}.modal-body{padding:20px 25px 25px}.form-grid{display:grid;grid-template-columns:1fr 1fr;gap:13px}.field{display:flex;flex-direction:column;gap:6px}.field.full{grid-column:1/-1}.book-refresh-tools[hidden]{display:none!important}.book-refresh-actions{display:flex;gap:8px;flex-wrap:wrap}.book-refresh-actions button{font-size:10px;padding:8px 11px}.book-refresh-actions #book-refresh-global{background:var(--green);border-color:var(--green);color:#fff;font-weight:700}.book-refresh-hint{margin:2px 0 0;color:#8b9389;font-size:10px;line-height:1.45}.field label{font-size:10px;font-weight:700;letter-spacing:.4px;color:#69736a}.field input,.field select,.field textarea{width:100%;border:1px solid #e5e6de;background:#fffefa;border-radius:9px;padding:10px 11px;color:var(--ink);font-size:12px}.field textarea{min-height:75px;resize:vertical}.field input:focus,.field select:focus,.field textarea:focus{outline:none;border-color:#a7bcaa;box-shadow:0 0 0 3px #e4ede5}.group-checks{display:flex;flex-wrap:wrap;gap:7px}.group-check{display:flex;align-items:center;gap:6px;background:#f2f3ed;border-radius:8px;padding:7px 9px;font-size:10px;color:#5f6b61}.group-check input{accent-color:var(--green)}.modal-actions{display:flex;justify-content:space-between;align-items:center;margin-top:20px;gap:10px}.modal-actions-right{display:flex;gap:8px}.danger-btn{border:0;background:transparent;color:#b56b58;font-size:11px;font-weight:700;padding:9px}.detail-layout{display:grid;grid-template-columns:155px 1fr;gap:24px;padding:24px}.detail-cover{height:225px;width:155px;border-radius:5px 11px 11px 5px;box-shadow:5px 8px 17px #0002;position:relative;display:flex;flex-direction:column;justify-content:space-between;padding:15px;color:white;overflow:hidden}.detail-cover .cover-title{font-size:23px}.detail-info h2{font-family:'Playfair Display',serif;font-size:25px;line-height:1.15;margin:1px 0 5px}.detail-author{color:#899188;font-size:12px;margin-bottom:15px}.detail-tags{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 15px}.pill{font-size:9px;padding:5px 8px;background:#edf2ed;border-radius:20px;color:#56705e}.detail-facts{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;margin:14px 0}.fact{border-top:1px solid #eeeee7;padding-top:8px}.fact span{font-size:9px;text-transform:uppercase;letter-spacing:.7px;color:#9a9f96;display:block;margin-bottom:4px}.fact strong{font-size:11px;font-weight:600}.detail-notes{font-size:11px;color:#777f76;line-height:1.65;margin-top:13px}.detail-footer{padding:0 24px 23px;display:flex;justify-content:space-between;gap:8px;align-items:center}.toast{position:fixed;bottom:22px;left:50%;transform:translate(-50%,20px);background:#263a2e;color:#fff;padding:11px 16px;border-radius:10px;font-size:11px;box-shadow:var(--shadow);opacity:0;pointer-events:none;transition:.22s;z-index:40}.toast.show{opacity:1;transform:translate(-50%,0)}.mobile-menu{display:none}
 @media(max-width:1250px){.book-grid{grid-template-columns:repeat(4,minmax(0,1fr))}.cover{height:205px}}
 @media(max-width:1000px){.app{grid-template-columns:215px minmax(0,1fr)}.sidebar{padding:23px 12px}.main{padding:25px 26px 45px}.book-grid{grid-template-columns:repeat(3,minmax(0,1fr))}.stats{grid-template-columns:repeat(2,1fr)}}
 @media(max-width:700px){.app{display:block}.sidebar{position:fixed;z-index:15;left:-270px;width:250px;transition:left .2s;box-shadow:12px 0 40px #0002}.sidebar.open{left:0}.main{padding:20px 16px 40px}.mobile-menu{display:grid}.topbar{margin-bottom:25px;align-items:flex-start}.top-title{font-size:28px}.top-actions{gap:7px}.head-row{align-items:flex-start}.head-row .primary-btn{padding:10px 12px;font-size:11px;white-space:nowrap}.search-wrap{max-width:none}.shortcut{display:none}.stats{gap:8px;margin-bottom:25px}.stat-card{padding:12px;min-height:72px;gap:9px}.stat-ico{width:33px;height:33px}.stat-num{font-size:22px}.stat-label{font-size:10px}.book-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:19px 13px}.cover{height:215px}.toolbar{align-items:flex-start;flex-direction:column}.toolbar-right{width:100%;justify-content:space-between}.group-cards{grid-template-columns:repeat(2,minmax(0,1fr))}.stats-layout{grid-template-columns:1fr}.list-row{grid-template-columns:42px minmax(0,1fr) 75px 28px;gap:9px}.list-hide-mobile{display:none}.detail-layout{grid-template-columns:105px 1fr;gap:15px;padding:18px}.detail-cover{width:105px;height:160px;padding:10px}.detail-cover .cover-title{font-size:16px}.detail-info h2{font-size:20px}.detail-author{font-size:10px;margin-bottom:9px}.detail-facts{gap:7px;margin:9px 0}.detail-notes{font-size:10px}.detail-footer{padding:0 18px 18px}.modal-head{padding:19px 18px 13px}.modal-body{padding:17px 18px 20px}}
@@ -114,7 +114,7 @@
 <body>
 <div class="app">
 <aside class="sidebar" id="sidebar">
-  <div class="brand"><div class="brand-mark">R</div><div><div class="brand-name">Reliure</div><div class="brand-sub">Bibliothèque personnelle</div><div class="brand-version">Version 1.4.44 · 27/12/2026</div></div></div>
+  <div class="brand"><div class="brand-mark">R</div><div><div class="brand-name">Reliure</div><div class="brand-sub">Bibliothèque personnelle</div><div class="brand-version">Version 1.4.45 · 27/12/2026</div></div></div>
   <div class="nav-label">Ma collection</div>
   <button class="nav-item active" data-page="library"><span class="nav-icon">▤</span> Tous les livres <span class="nav-count" id="side-total">0</span></button>
   <button class="nav-item" data-page="reading"><span class="nav-icon">◷</span> En cours de lecture <span class="nav-count" id="side-reading">0</span></button>
@@ -273,7 +273,7 @@
 </main>
 </div>
 
-<div class="modal-backdrop" id="book-modal"><div class="modal"><div class="modal-head"><div><h2 id="book-modal-title">Ajouter un livre</h2><p>Complétez les informations de votre ouvrage.</p></div><button class="close-btn" data-close="book-modal">×</button></div><form id="book-form" class="modal-body"><input type="hidden" id="book-id"><div class="form-grid"><div class="field full"><label style="display:flex;align-items:center;gap:8px"><input type="checkbox" id="book-favorite" style="width:auto;accent-color:var(--green)"> Ajouter à mes favoris</label></div><div class="field full book-refresh-tools" id="book-refresh-tools" hidden><label>RELANCER LES RECHERCHES</label><div class="book-refresh-actions"><button type="button" class="secondary-btn" id="book-refresh-isbn">Infos ISBN</button><button type="button" class="secondary-btn" id="book-refresh-cover">Couverture</button><button type="button" class="secondary-btn" id="book-refresh-summary">Résumé</button><button type="button" class="secondary-btn" id="book-refresh-themes">Thèmes</button></div><p class="book-refresh-hint">Infos ISBN actualise le titre, l’auteur, l’année et les pages. Couverture et thèmes se recherchent séparément. Clique sur Enregistrer pour conserver les informations, la couverture et les thèmes ; le résumé est sauvegardé immédiatement.</p></div>
+<div class="modal-backdrop" id="book-modal"><div class="modal"><div class="modal-head"><div><h2 id="book-modal-title">Ajouter un livre</h2><p>Complétez les informations de votre ouvrage.</p></div><button class="close-btn" data-close="book-modal">×</button></div><form id="book-form" class="modal-body"><input type="hidden" id="book-id"><div class="form-grid"><div class="field full"><label style="display:flex;align-items:center;gap:8px"><input type="checkbox" id="book-favorite" style="width:auto;accent-color:var(--green)"> Ajouter à mes favoris</label></div><div class="field full book-refresh-tools" id="book-refresh-tools" hidden><label>RELANCER LES RECHERCHES</label><div class="book-refresh-actions"><button type="button" class="secondary-btn" id="book-refresh-isbn">Infos ISBN</button><button type="button" class="secondary-btn" id="book-refresh-cover">Couverture</button><button type="button" class="secondary-btn" id="book-refresh-summary">Résumé</button><button type="button" class="secondary-btn" id="book-refresh-themes">Thèmes</button><button type="button" class="secondary-btn" id="book-refresh-global">Scan global</button></div><p class="book-refresh-hint">Scan global réutilise une recherche combinée pour actualiser couverture, résumé et thèmes. Les autres actions restent disponibles séparément. Le résumé est sauvegardé immédiatement ; clique sur Enregistrer pour conserver la couverture et les thèmes.</p><p class="book-refresh-hint" id="book-refresh-global-status" role="status" aria-live="polite"></p></div>
   <div class="field full"><label for="book-title">TITRE *</label><input id="book-title" required placeholder="Titre du livre"></div>
   <div class="field"><label for="book-author">AUTEUR *</label><input id="book-author" required placeholder="Prénom Nom"></div>
   <div class="field"><label for="book-isbn">ISBN</label><div class="isbn-actions"><input id="book-isbn" placeholder="978…"><button type="button" class="secondary-btn" id="lookup-isbn">Rechercher</button><button type="button" class="secondary-btn" id="scan-isbn">Scanner</button><button type="button" class="secondary-btn" id="search-cover-web">Recherche web</button></div></div><div class="field full"><label for="book-cover">URL DE LA COUVERTURE (facultatif)</label><input id="book-cover" type="url" placeholder="https://…"></div>
@@ -327,7 +327,7 @@ const oldMetaSchemas={};
 let selectionMode=false,selectedBookIds=new Set(),pendingGroupTarget='',addSelectionToNewGroup=false,barcodeStream=null,barcodeFrame=null,barcodeDetector=null,barcodeReader=null,barcodeControls=null,deferredInstallPrompt=null;
 let coverScanRunning=false,coverScanPaused=false,coverScanStopRequested=false,coverScanStats={total:0,processed:0,found:0,missing:0,retry:0,errors:0};
 let selectedGenreKeys=new Set(),genreFilterMode='or',genreScanRunning=false,genreScanPaused=false,genreScanStopRequested=false,genreScanStats={total:0,processed:0,updated:0,unchanged:0,errors:0};
-let summaryScanRunning=false,summaryScanPaused=false,summaryScanStopRequested=false,summaryScanStats={total:0,processed:0,found:0,missing:0,errors:0},summaryScanErrors=[],nextSummaryOpenLibraryAt=0,nextSummaryBnfAt=0;
+let summaryScanRunning=false,summaryScanPaused=false,summaryScanStopRequested=false,summaryScanStats={total:0,processed:0,found:0,missing:0,errors:0},summaryScanErrors=[],nextSummaryOpenLibraryAt=0,nextSummaryBnfAt=0,bookGlobalScanRunning=false;
 const GENRE_SCAN_SOURCE_STORAGE='reliure_genre_scan_sources';
 const DEFAULT_GENRE_SCAN_SOURCES={googleBooks:true,openLibrary:true,bnf:true};
 const GENRE_SCAN_CHECKPOINT_STORAGE='reliure_genre_scan_checkpoint_v4';
@@ -980,7 +980,7 @@ function restoreGoogleSession(){
   });
   return true;
 }
-function libraryOperationRunning(){return !!(genreScanRunning||coverScanRunning||summaryScanRunning||isbnMatchRunning||isbnGroupClassificationRunning||nudgerImportRunning);}
+function libraryOperationRunning(){return !!(genreScanRunning||coverScanRunning||summaryScanRunning||isbnMatchRunning||isbnGroupClassificationRunning||nudgerImportRunning||bookGlobalScanRunning);}
 function blockLogoutDuringOperation(){
   if(!libraryOperationRunning())return false;
   toast('Un traitement est en cours. Arrête-le et attends la fin de l’enregistrement du dernier lot avant de te déconnecter.');
@@ -1220,6 +1220,7 @@ function searchCoverWeb(){
   window.open('https://www.google.com/search?tbm=isch&q='+encodeURIComponent(query),'_blank','noopener,noreferrer');
 }
 async function refreshBookInfoFromTitleAuthor(){
+  if(bookGlobalScanRunning){toast('Le scan global du livre est en cours.');return;}
   const title=document.getElementById('book-title').value.trim();
   const author=document.getElementById('book-author').value.trim();
   const button=document.getElementById('book-refresh-isbn');
@@ -1245,6 +1246,7 @@ async function refreshBookInfoFromTitleAuthor(){
   finally{if(button){button.disabled=false;button.textContent=originalLabel;}}
 }
 async function lookupIsbn(value,options={}){
+  if(bookGlobalScanRunning){toast('Le scan global du livre est en cours.');return;}
   const settings={force:false,includeCover:true,onlyCover:false,buttonId:'lookup-isbn',...options};
   const isbn=cleanIsbn(value||document.getElementById('book-isbn').value);
   if(!/^(?:\d{13}|\d{9}[\dX])$/.test(isbn)){toast('ISBN invalide : saisissez 10 ou 13 caractères.');return;}
@@ -2996,7 +2998,232 @@ async function persistBookSummaries(batch,status){
   batch.forEach(book=>dirtyBooks.delete(book.id));
   if(status)status.textContent='Enregistrement : '+batch.length+' résumé(s) ou résultat(s) de recherche sauvegardé(s).';
 }
+
+async function searchGoogleBookGlobal(book){
+  if(!getGoogleBooksApiKey())throw new Error('clé API Google Books absente');
+  const isbn=getValidBookIsbn(book),hasIsbn=genreBookHasIsbn(book);
+  const title=String(book.title||'').replace(/"/g,' ');
+  const author=String(book.author||'').replace(/"/g,' ');
+  const query=isbn?'isbn:'+isbn:'intitle:"'+title+'"'+(author?' inauthor:"'+author+'"':'');
+  const data=await fetchGoogleBooksJson('https://www.googleapis.com/books/v1/volumes?q='+encodeURIComponent(query)+'&maxResults=8&printType=books',10000);
+  const matches=(data.items||[]).map(item=>{
+    const volume=item.volumeInfo||{};
+    const exactIsbn=hasIsbn&&hasMatchingGenreIsbn((volume.industryIdentifiers||[]).map(entry=>entry.identifier),book);
+    const titleAuthor=strongGenreRecordMatch(book,volume.title,volume.authors||[]);
+    if(hasIsbn?!exactIsbn&&!titleAuthor:!titleAuthor)return null;
+    return {volume,exactIsbn,titleAuthor};
+  }).filter(Boolean).sort((a,b)=>Number(b.exactIsbn)-Number(a.exactIsbn)||Number(b.titleAuthor)-Number(a.titleAuthor));
+  const best=matches[0];
+  if(!best)throw new Error('aucune notice correspondante');
+  const volume=best.volume,imageLinks=volume.imageLinks||{};
+  return {
+    source:'Google Books',exactIsbn:best.exactIsbn,
+    cover:(imageLinks.thumbnail||imageLinks.smallThumbnail||'').replace(/^http:/,'https:'),
+    publisher:volume.publisher||'',
+    summary:validSummaryText(volume.description),
+    genre:{matched:true,exactIsbn:best.exactIsbn,subjects:Array.isArray(volume.categories)?volume.categories:[],originalLanguage:volume.language?[volume.language]:[]}
+  };
+}
+async function searchOpenLibraryGlobal(book,includeSummary=false){
+  const url=new URL('https://openlibrary.org/search.json');
+  const isbn=getValidBookIsbn(book),hasIsbn=genreBookHasIsbn(book);
+  if(isbn)url.searchParams.set('isbn',isbn);
+  else{url.searchParams.set('title',String(book.title||''));if(book.author)url.searchParams.set('author',String(book.author));}
+  url.searchParams.set('fields','key,title,author_name,isbn,subject,language,cover_i,first_sentence');
+  url.searchParams.set('limit','8');
+  const data=await fetchOpenLibraryJson(url.toString(),12000,()=>waitSummarySourceSlot('openlibrary'));
+  const docs=(data.docs||[]).map(doc=>{
+    const exactIsbn=hasIsbn&&hasMatchingGenreIsbn(doc.isbn||[],book);
+    const titleAuthor=strongGenreRecordMatch(book,doc.title,doc.author_name||[]);
+    if(hasIsbn?!exactIsbn&&!titleAuthor:!titleAuthor)return null;
+    return {doc,exactIsbn,titleAuthor};
+  }).filter(Boolean).sort((a,b)=>Number(b.exactIsbn)-Number(a.exactIsbn)||Number(b.titleAuthor)-Number(a.titleAuthor));
+  const best=docs[0];
+  if(!best)throw new Error('aucune notice correspondante');
+  const doc=best.doc;
+  const firstSentence=Array.isArray(doc.first_sentence)?doc.first_sentence.join(' '):doc.first_sentence;
+  let summary=validSummaryText(firstSentence);
+  if(!summary&&includeSummary&&typeof doc.key==='string'&&/^\/works\/OL\d+W$/.test(doc.key)){
+    try{
+      await waitSummarySourceSlot('openlibrary');
+      const work=await fetchJsonWithTimeout('https://openlibrary.org'+doc.key+'.json',12000);
+      summary=validSummaryText(work.description);
+    }catch{}
+  }
+  return {
+    source:'Open Library',exactIsbn:best.exactIsbn,
+    cover:doc.cover_i?'https://covers.openlibrary.org/b/id/'+encodeURIComponent(String(doc.cover_i))+'-L.jpg?default=false':'',
+    publisher:'',
+    summary,
+    genre:{matched:true,exactIsbn:best.exactIsbn,subjects:Array.isArray(doc.subject)?doc.subject:[],originalLanguage:Array.isArray(doc.language)?doc.language:[]}
+  };
+}
+async function searchBnfBookGlobal(book){
+  const safe=value=>String(value||'').replace(/"/g,' ').replace(/\s+/g,' ').trim();
+  let query='(bib.title adj "'+safe(book.title)+'")';
+  if(book.author)query+=' and (bib.author all "'+safe(book.author)+'")';
+  const params=new URLSearchParams({version:'1.2',operation:'searchRetrieve',query,recordSchema:'unimarcXchange',maximumRecords:'8',startRecord:'1'});
+  await waitSummarySourceSlot('bnf');
+  const raw=await fetchTextWithTimeout('https://catalogue.bnf.fr/api/SRU?'+params.toString(),15000);
+  const xml=new DOMParser().parseFromString(raw,'application/xml');
+  if(xml.getElementsByTagName('parsererror').length)throw new Error('réponse XML illisible');
+  const hasIsbn=genreBookHasIsbn(book);
+  const matches=Array.from(xml.getElementsByTagNameNS('*','recordData')).map(recordData=>{
+    const fields=parseUnimarcFieldsFromElement(recordData);
+    const values=(tags,codes)=>fields.filter(field=>tags.includes(field.tag)).flatMap(field=>field.subfields.filter(item=>codes.includes(item.code)).map(item=>item.value));
+    const titles=values(['200'],['a']);
+    const authors=fields.filter(field=>['700','701','702','710','711','712'].includes(field.tag))
+      .map(field=>field.subfields.filter(item=>['a','b'].includes(item.code)).map(item=>item.value).join(' ')).filter(Boolean);
+    authors.push(...values(['200'],['f']));
+    const identifiers=values(['010','073'],['a','z']);
+    const identifierContainsIsbn=identifiers.some(value=>/(?:97[89][0-9\s-]{10,18}|[0-9][0-9\s-]{8,14}[0-9X])/i.test(String(value||'')));
+    const exactIsbn=hasIsbn&&identifierContainsIsbn&&hasMatchingGenreIsbn(identifiers,book);
+    const isbnConflict=hasIsbn&&identifierContainsIsbn&&!exactIsbn;
+    const titleMatch=strongGenreRecordMatch(book,titles[0]||'',authors);
+    if(!(exactIsbn||(!isbnConflict&&titleMatch)))return null;
+    const subjects=fields.filter(field=>['606','608','610'].includes(field.tag)).map(field=>field.subfields.map(item=>item.value).join(' — ')).filter(Boolean);
+    const summary=validSummaryText(values(['330'],['a','b','c']).join('\n'));
+    const publishers=values(['214','210'],['c']);
+    return {exactIsbn,subjects,originalLanguage:unimarcOriginalLanguage(fields),summary,publisher:publishers[0]||''};
+  }).filter(Boolean).sort((a,b)=>Number(b.exactIsbn)-Number(a.exactIsbn)||Number(b.summary.length)-Number(a.summary.length)||(b.subjects||[]).length-(a.subjects||[]).length);
+  const best=matches[0];
+  if(!best)throw new Error('aucune notice correspondante');
+  return {
+    source:'BnF',exactIsbn:best.exactIsbn,cover:'',publisher:best.publisher||'',summary:best.summary||'',
+    genre:{matched:true,exactIsbn:best.exactIsbn,subjects:best.subjects||[],originalLanguage:best.originalLanguage||[]}
+  };
+}
+async function runBookGlobalScan(){
+  const bookId=document.getElementById('book-id').value,book=books.find(item=>item.id===bookId);
+  const title=document.getElementById('book-title').value.trim();
+  const author=document.getElementById('book-author').value.trim();
+  const status=document.getElementById('book-refresh-global-status');
+  const button=document.getElementById('book-refresh-global');
+  if(!book){toast('Livre introuvable dans la bibliothèque.');return;}
+  if(!accessToken||!metaSheetReady){toast('Connecte Google Sheets pour enregistrer les résultats du scan global.');return;}
+  if(!title){toast('Saisis un titre avant de lancer le scan global.');return;}
+  if(bookGlobalScanRunning||genreScanRunning||summaryScanRunning||coverScanRunning||isbnMatchRunning||isbnGroupClassificationRunning||nudgerImportRunning){
+    toast('Un autre traitement est en cours. Attends sa fin avant de lancer le scan global.');return;
+  }
+  const currentIsbn=cleanIsbn(document.getElementById('book-isbn').value);
+  const isbn10=/^\d{9}[\dX]$/.test(currentIsbn)?currentIsbn:/^\d{13}$/.test(currentIsbn)?(book.isbn10&&isbn10To13(book.isbn10)===currentIsbn?book.isbn10:''):(book.isbn10||'');
+  const isbn13=/^\d{13}$/.test(currentIsbn)?currentIsbn:/^\d{9}[\dX]$/.test(currentIsbn)?(book.isbn13&&isbn13To10(book.isbn13)===currentIsbn?book.isbn13:isbn10To13(currentIsbn)):(book.isbn13||'');
+  const queryBook={...book,title,author,isbn:currentIsbn||book.isbn||'',isbn10,isbn13};
+  const hasGoogleKey=!!getGoogleBooksApiKey();
+  const summarySources={
+    google:!!document.getElementById('summary-source-google')?.checked&&hasGoogleKey,
+    openLibrary:!!document.getElementById('summary-source-openlibrary')?.checked,
+    bnf:!!document.getElementById('summary-source-bnf')?.checked
+  };
+  const savedGenreSources=getGenreScanSources();
+  const genreSources={
+    googleBooks:!!savedGenreSources.googleBooks&&hasGoogleKey,
+    openLibrary:!!savedGenreSources.openLibrary,
+    bnf:!!savedGenreSources.bnf
+  };
+  const needBnf=summarySources.bnf||genreSources.bnf;
+  const operations=[
+    ...(hasGoogleKey?[['Google Books',()=>searchGoogleBookGlobal(queryBook)]]:[]),
+    ['Open Library',()=>searchOpenLibraryGlobal(queryBook,summarySources.openLibrary)],
+    ...(needBnf?[['BnF',()=>searchBnfBookGlobal(queryBook)]]:[])
+  ];
+  const originalLabel=button?.textContent||'Scan global';
+  const actionIds=['book-refresh-isbn','book-refresh-cover','book-refresh-summary','book-refresh-themes','book-refresh-global'];
+  const actionButtons=actionIds.map(id=>document.getElementById(id)).filter(Boolean);
+  const submitButton=document.querySelector('#book-form button[type="submit"]');
+  bookGlobalScanRunning=true;
+  actionButtons.forEach(item=>{item.disabled=true;});
+  if(submitButton)submitButton.disabled=true;
+  if(button)button.textContent='Scan en cours…';
+  if(status)status.textContent='Recherche combinée en cours : Google Books, Open Library'+(needBnf?' et BnF':'')+'.';
+  const errors=[];
+  if(!hasGoogleKey&&(summarySources.google||savedGenreSources.googleBooks))errors.push('Google Books : clé API absente');
+  try{
+    await savePromise;
+    const outcomes=await Promise.all(operations.map(async([source,lookup])=>{
+      try{return {source,success:true,result:await lookup()};}
+      catch(error){return {source,success:false,result:null,error:String(error?.message||error)};}
+    }));
+    outcomes.filter(item=>!item.success).forEach(item=>errors.push(item.source+' : '+item.error));
+    const successful=outcomes.filter(item=>item.success&&item.result);
+    const google=successful.find(item=>item.source==='Google Books')?.result;
+    const openLibrary=successful.find(item=>item.source==='Open Library')?.result;
+    const bnf=successful.find(item=>item.source==='BnF')?.result;
+    const coverCandidates=[
+      ...(google?.cover?[{url:google.cover,source:'Google Books'}]:[]),
+      ...(openLibrary?.cover?[{url:openLibrary.cover,source:'Open Library'}]:[])
+    ];
+    const publisher=google?.publisher||bnf?.publisher||'';
+    if((publisher.toLowerCase().includes('bayard')||/^9782227/.test(currentIsbn))&&currentIsbn){
+      coverCandidates.push({url:'https://imagine.bayard.io/unsafe/560x0/bayard-static/edition/couvertures/'+currentIsbn+'/'+currentIsbn+'.jpg',source:'Bayard'});
+    }
+    const cover=coverCandidates.length?await firstAvailableCover(coverCandidates):null;
+    if(cover){
+      const coverInput=document.getElementById('book-cover');
+      coverInput.value=cover.url;
+      coverInput.dataset.source=cover.source;
+      coverInput.dataset.retrievedAt=localDateStamp();
+    }
+    const enabledSummarySources={
+      'Google Books':summarySources.google,
+      'Open Library':summarySources.openLibrary,
+      'BnF':summarySources.bnf
+    };
+    const summaryMatches=successful.filter(item=>enabledSummarySources[item.source]&&item.result.summary);
+    summaryMatches.sort((a,b)=>Number(b.result.exactIsbn)-Number(a.result.exactIsbn));
+    const summaryResult=summaryMatches[0]?.result||null;
+    let summarySaved=false;
+    if(Object.values(summarySources).some(Boolean)){
+      book.summaryScanAt=localDateStamp();
+      if(summaryResult){
+        book.summary=summaryResult.summary;
+        book.summarySource=summaryResult.source;
+        book.summaryRetrievedAt=localDateStamp();
+        book.summaryScanResult='trouvée';
+      }else{
+        const relevantErrors=errors.filter(message=>Object.entries(enabledSummarySources).some(([source,enabled])=>enabled&&message.startsWith(source+' : ')));
+        book.summaryScanResult=relevantErrors.length?'à réessayer : '+relevantErrors.join(' ; ').slice(0,400):'introuvable';
+      }
+      dirtyBooks.add(book.id);
+      try{await persistBookSummaries([book],null);summarySaved=true;}
+      catch(error){errors.push('Enregistrement du résumé : '+String(error?.message||error));}
+    }
+    const enabledGenreSources={
+      'Google Books':genreSources.googleBooks,
+      'Open Library':genreSources.openLibrary,
+      'BnF':genreSources.bnf
+    };
+    const genreRecords=successful.filter(item=>enabledGenreSources[item.source]&&item.result.genre?.matched).map(item=>item.result.genre);
+    let generatedThemes=[];
+    if(genreRecords.length){
+      const best=bestGenreRecord(genreRecords,queryBook);
+      generatedThemes=[...new Set([...mapGenreSubjects(best.subjects||[]),...mapGenreLanguages(best.originalLanguage||[])])];
+      if(generatedThemes.length){
+        renderBookGenreChecks(preserveCustomGenreLabels(getSelectedBookGenres(),generatedThemes));
+        document.getElementById('book-genre-picker').open=true;
+      }
+    }
+    const sourceNames=successful.map(item=>item.source);
+    const outcomesText=[
+      cover?'couverture trouvée':'couverture inchangée',
+      summaryResult?'résumé trouvé'+(summarySaved?' et sauvegardé':''):(Object.values(summarySources).some(Boolean)?'résumé non trouvé':'résumé ignoré (aucune source cochée)'),
+      generatedThemes.length?'thèmes proposés : '+generatedThemes.join(', '):'thèmes inchangés'
+    ].join(' · ');
+    if(status)status.textContent=outcomesText+(errors.length?' · '+errors.join(' ; ').slice(0,350):'');
+    toast((sourceNames.length?'Scan global terminé ('+sourceNames.join(', ')+') : ':'Scan global sans notice : ')+outcomesText+(errors.length?' · certaines sources ont échoué':'')+'.');
+  }catch(error){
+    if(status)status.textContent='Scan global interrompu : '+String(error?.message||error);
+    toast('Scan global impossible : '+(error?.message||error));
+  }finally{
+    bookGlobalScanRunning=false;
+    actionButtons.forEach(item=>{item.disabled=false;});
+    if(submitButton)submitButton.disabled=false;
+    if(button)button.textContent=originalLabel;
+  }
+}
+
 async function refreshBookSummary(){
+  if(bookGlobalScanRunning){toast('Le scan global du livre est en cours.');return;}
   const id=document.getElementById('book-id').value,book=books.find(item=>item.id===id);
   if(!book)return;
   if(!accessToken||!metaSheetReady){toast('Connecte Google Sheets pour enregistrer le résumé.');return;}
@@ -3025,6 +3252,7 @@ async function refreshBookSummary(){
   finally{if(button){button.disabled=false;button.textContent='Résumé';}}
 }
 async function refreshBookThemes(){
+  if(bookGlobalScanRunning){toast('Le scan global du livre est en cours.');return;}
   const button=document.getElementById('book-refresh-themes');
   const bookId=document.getElementById('book-id').value,book=books.find(item=>item.id===bookId);
   const title=document.getElementById('book-title').value.trim();
@@ -3980,7 +4208,7 @@ document.getElementById('bulk-cancel').onclick=()=>toggleSelectionMode(false);
 document.getElementById('bulk-group-target').onchange=()=>{pendingGroupTarget=document.getElementById('bulk-group-target').value;updateBulkActions()};
 document.getElementById('bulk-add-to-group').onclick=()=>addSelectedToGroup(document.getElementById('bulk-group-target').value);
 document.getElementById('bulk-new-group').onclick=()=>{if(!selectedBookIds.size){toast('Sélectionnez au moins un livre.');return;}addSelectionToNewGroup=true;openGroupForm()};
-document.getElementById('lookup-isbn').onclick=()=>lookupIsbn();document.getElementById('book-refresh-isbn').onclick=refreshBookInfoFromTitleAuthor;document.getElementById('book-refresh-cover').onclick=()=>lookupIsbn(undefined,{includeCover:true,onlyCover:true,buttonId:'book-refresh-cover'});document.getElementById('book-refresh-summary').onclick=refreshBookSummary;document.getElementById('book-refresh-themes').onclick=refreshBookThemes;
+document.getElementById('lookup-isbn').onclick=()=>lookupIsbn();document.getElementById('book-refresh-isbn').onclick=refreshBookInfoFromTitleAuthor;document.getElementById('book-refresh-cover').onclick=()=>lookupIsbn(undefined,{includeCover:true,onlyCover:true,buttonId:'book-refresh-cover'});document.getElementById('book-refresh-summary').onclick=refreshBookSummary;document.getElementById('book-refresh-themes').onclick=refreshBookThemes;document.getElementById('book-refresh-global').onclick=runBookGlobalScan;
 document.getElementById('search-cover-web').onclick=searchCoverWeb;
 document.getElementById('summary-github-launch').onclick=()=>window.open('https://github.com/hugojacquet-cloud/Reliure/actions/workflows/summary-scan.yml','_blank','noopener,noreferrer');
 document.getElementById('summary-scan-start').onclick=runBookSummaryScan;
@@ -4027,7 +4255,7 @@ document.getElementById('stop-scanner').onclick=stopBarcodeScanner;
 document.getElementById('scanner-manual').onclick=()=>{stopBarcodeScanner();closeModal('scanner-modal');document.getElementById('book-isbn').focus()};
 document.querySelectorAll('[data-close="scanner-modal"]').forEach(b=>b.addEventListener('click',stopBarcodeScanner));
 document.getElementById('scanner-modal').addEventListener('click',e=>{if(e.target.id==='scanner-modal')stopBarcodeScanner()});
-initIsbnSourceSettings();initGenreSourceSettings();setupInstallPrompt();if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('./service-worker.js?v=66',{updateViaCache:'none'}).then(reg=>reg.update()).catch(err=>console.warn('Actualisation du cache Reliure impossible :',err)));
+initIsbnSourceSettings();initGenreSourceSettings();setupInstallPrompt();if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('./service-worker.js?v=67',{updateViaCache:'none'}).then(reg=>reg.update()).catch(err=>console.warn('Actualisation du cache Reliure impossible :',err)));
 setConnectionLabel('Non connecté',false);updateCounts();renderSidebarGroups();renderBooks();renderGroups();renderMaintenance();restoreGoogleSession();
 </script>
 </body>
