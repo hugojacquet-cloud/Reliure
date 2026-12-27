@@ -67,6 +67,13 @@ assert.ok(bulkMarkup.indexOf('class="bulk-danger-zone"') > bulkMarkup.indexOf('c
 assert.ok(html.includes(".bulk-danger-zone{") && html.includes("border:2px solid #c45b50"),
   "La zone de suppression doit avoir un cadre rouge renforcé.");
 
+// Sur mobile, les actions de genre sont repliées et la barre de sélection ne reste pas collée à l'écran.
+assert.ok(idSet.has("bulk-genre-disclosure"), "Le panneau de genres doit être repliable.");
+assert.ok(html.includes('<details class="bulk-genre-disclosure" id="bulk-genre-disclosure">'),
+  "Le panneau de genres doit être fermé par défaut.");
+assert.ok(html.includes("#bulk-actions{position:relative;bottom:auto;z-index:1"),
+  "Sur téléphone, la barre de sélection ne doit pas recouvrir durablement la navigation.");
+
 // Les opérations groupées de genres doivent être reliées et utiliser les genres normalisés.
 for (const id of ["bulk-genre-target", "bulk-add-genre", "bulk-remove-genre"]) {
   assert.ok(idSet.has(id), "Action groupée sur les genres absente : " + id);
