@@ -67,6 +67,18 @@ assert.ok(bulkMarkup.indexOf('class="bulk-danger-zone"') > bulkMarkup.indexOf('c
 assert.ok(html.includes(".bulk-danger-zone{") && html.includes("border:2px solid #c45b50"),
   "La zone de suppression doit avoir un cadre rouge renforcé.");
 
+// Les opérations groupées de genres doivent être reliées et utiliser les genres normalisés.
+for (const id of ["bulk-genre-target", "bulk-add-genre", "bulk-remove-genre"]) {
+  assert.ok(idSet.has(id), "Action groupée sur les genres absente : " + id);
+}
+assert.ok(inlineScripts[0][2].includes("function applyGenreToSelectedBooks(action)") &&
+  inlineScripts[0][2].includes("bookGenreValues(book)") &&
+  inlineScripts[0][2].includes("normalizeGenreLabels([...current,label])"),
+  "Les modifications groupées doivent réutiliser la taxonomie et la normalisation existantes.");
+assert.ok(inlineScripts[0][2].includes("dirtyBooks.add(book.id)") &&
+  inlineScripts[0][2].includes("book.genreSource=source"),
+  "Les changements de genres doivent être enregistrés dans les métadonnées Google Sheets.");
+
 // The book-edit refresh actions and all maintenance workflows must stay wired.
 for (const id of ["bulk-delete-selected", "bulk-remove-from-group", "filtered-group-actions", "filtered-group-count", "filtered-group-target", "filtered-add-to-group", "group-remove-books-wrap", "group-remove-books-count", "remove-group-books", "group-delete-books-wrap", "group-delete-books-count", "delete-group-books"]) {
   assert.ok(idSet.has(id), "Action de tri groupé absente : " + id);
