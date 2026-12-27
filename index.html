@@ -155,7 +155,7 @@
 <body>
 <div class="app">
 <aside class="sidebar" id="sidebar">
-  <div class="brand"><div class="brand-mark">R</div><div><div class="brand-name">Reliure</div><div class="brand-sub">Bibliothèque personnelle</div><div class="brand-version">Version 1.4.46 · 27/12/2026</div></div></div>
+  <div class="brand"><div class="brand-mark">R</div><div><div class="brand-name">Reliure</div><div class="brand-sub">Bibliothèque personnelle</div><div class="brand-version">Version 1.4.47 · 27/12/2026</div></div></div>
   <div class="nav-label">Ma collection</div>
   <button class="nav-item active" data-page="library"><span class="nav-icon">▤</span> Tous les livres <span class="nav-count" id="side-total">0</span></button>
   <button class="nav-item" data-page="reading"><span class="nav-icon">◷</span> En cours de lecture <span class="nav-count" id="side-reading">0</span></button>
@@ -1186,12 +1186,13 @@ function updateBulkActions(filtered=filteredBooks()){
   if(groups.some(g=>g.id===previous))sel.value=previous;
   document.getElementById('bulk-add-to-group').disabled=!selectedBookIds.size||!sel.value;
   document.getElementById('bulk-delete-selected').disabled=!selectedBookIds.size;
-  const previousGenre=genreSel.value;
+  const previousGenre=genreSel.value,allGenreLabels=getAllGenreLabels();
   const emojiByGenre=new Map(GENRE_TAXONOMY.map(item=>[genreKey(item.label),item.emoji]));
-  genreSel.innerHTML='<option value="">Choisir un genre…</option>'+getAllGenreLabels().map(label=>'<option value="'+esc(label)+'">'+(emojiByGenre.get(genreKey(label))||'🏷️')+' '+esc(label)+'</option>').join('');
-  if(getAllGenreLabels().some(label=>label===previousGenre))genreSel.value=previousGenre;
-  document.getElementById('bulk-add-genre').disabled=!selectedBookIds.size||!genreSel.value;
-  document.getElementById('bulk-remove-genre').disabled=!selectedBookIds.size||!genreSel.value;
+  genreSel.innerHTML='<option value="">Choisir un genre…</option>'+allGenreLabels.map(label=>'<option value="'+esc(label)+'">'+(emojiByGenre.get(genreKey(label))||'🏷️')+' '+esc(label)+'</option>').join('');
+  if(allGenreLabels.includes(previousGenre))genreSel.value=previousGenre;
+  const genreActionsReady=!!selectedBookIds.size&&!!genreSel.value;
+  document.getElementById('bulk-add-genre').disabled=!genreActionsReady;
+  document.getElementById('bulk-remove-genre').disabled=!genreActionsReady;
   const removeFromGroupButton=document.getElementById('bulk-remove-from-group');
   const selectedInActiveGroup=activeGroup?books.filter(book=>selectedBookIds.has(book.id)&&(book.groups||[]).includes(activeGroup)).length:0;
   removeFromGroupButton.hidden=!selectionMode||!activeGroup;
@@ -1251,7 +1252,7 @@ function applyGenreToSelectedBooks(action){
     return;
   }
   refresh();
-  toast(changed.toLocaleString('fr-FR')+' livre'+(changed!==1?'s mis à jour':' mis à jour')+' : genre « '+label+' '+(action==='add'?'ajouté':'retiré')+' »'+(changed<targets.length?' ('+changed+' sur '+targets.length+').':'.'));
+  toast(changed.toLocaleString('fr-FR')+' livre'+(changed!==1?'s mis à jour':' mis à jour')+' : '+(action==='add'?'ajout':'retrait')+' du genre « '+label+' »'+(changed<targets.length?' ('+changed+' sur '+targets.length+').':'.'));
 }
 function addFilteredBooksToGroup(groupId){
   if(!groupId){toast('Choisissez un groupe.');return;}
@@ -4383,6 +4384,11 @@ document.getElementById('toggle-select').onclick=()=>toggleSelectionMode();
 document.getElementById('bulk-cancel').onclick=()=>toggleSelectionMode(false);
 document.getElementById('bulk-group-target').onchange=()=>{pendingGroupTarget=document.getElementById('bulk-group-target').value;updateBulkActions()};
 document.getElementById('bulk-add-to-group').onclick=()=>addSelectedToGroup(document.getElementById('bulk-group-target').value);
+document.getElementById('bulk-genre-target').onchange=()=>{
+  const ready=!!selectedBookIds.size&&!!document.getElementById('bulk-genre-target').value;
+  document.getElementById('bulk-add-genre').disabled=!ready;
+  document.getElementById('bulk-remove-genre').disabled=!ready;
+};
 document.getElementById('bulk-add-genre').onclick=()=>applyGenreToSelectedBooks('add');
 document.getElementById('bulk-remove-genre').onclick=()=>applyGenreToSelectedBooks('remove');
 document.getElementById('bulk-delete-selected').onclick=deleteSelectedBooks;
