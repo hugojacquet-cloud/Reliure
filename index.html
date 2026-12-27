@@ -1143,13 +1143,29 @@ function renderGenreFilter(){
   if(selection)selection.textContent=selectedGenreKeys.size?selectedGenreKeys.size+' sélection(s)':'Aucun filtre sélectionné';
   document.querySelectorAll('[data-genre-mode]').forEach(button=>button.classList.toggle('active',button.dataset.genreMode===genreFilterMode));
 }
+function normalizeAuthorFilterValue(value){
+  return String(value??'')
+    .normalize('NFKC')
+    .replace(/[\u00AD\u200B-\u200F\u202A-\u202E\u2060\uFEFF]/g,'')
+    .replace(/[\s\u00A0\u202F]+/gu,' ')
+    .trim()
+    .normalize('NFD')
+    .replace(/\p{Diacritic}/gu,'')
+    .toLocaleLowerCase('fr');
+}
 function populateFilters(){
   const formats=[...new Set(books.map(b=>b.format).filter(Boolean))].sort(),years=[...new Set(books.map(b=>b.year).filter(Boolean))].sort((a,b)=>Number(b)-Number(a));
-  const authorCollator=new Intl.Collator('fr',{sensitivity:'base'}),authors=[...new Set(books.map(b=>String(b.author||'').trim()).filter(Boolean))].sort((a,b)=>authorCollator.compare(a,b));
+  const authorCollator=new Intl.Collator('fr',{sensitivity:'base'}),authorLabels=new Map();
+  books.forEach(book=>{
+    const label=String(book.author??'').normalize('NFKC').replace(/[\u00AD\u200B-\u200F\u202A-\u202E\u2060\uFEFF]/g,'').replace(/[\s\u00A0\u202F]+/gu,' ').trim();
+    const key=normalizeAuthorFilterValue(label);
+    if(key&&!authorLabels.has(key))authorLabels.set(key,label);
+  });
+  const authors=[...authorLabels.entries()].sort((a,b)=>authorCollator.compare(a[1],b[1]));
   const f=document.getElementById('format-filter'),y=document.getElementById('year-filter'),author=document.getElementById('author-filter'),fv=f.value,yv=y.value,av=author.value;
   f.innerHTML='<option value="">Tous les formats</option>'+formats.map(x=>'<option value="'+esc(x)+'">'+esc(x)+'</option>').join('');
   y.innerHTML='<option value="">Toutes les années</option>'+years.map(x=>'<option value="'+x+'">'+x+'</option>').join('');
-  author.innerHTML='<option value="">Tous les auteurs</option>'+authors.map(name=>'<option value="'+esc(name)+'">'+esc(name)+'</option>').join('');
+  author.innerHTML='<option value="">Tous les auteurs</option>'+authors.map(([key,label])=>'<option value="'+esc(key)+'">'+esc(label)+'</option>').join('');
   f.value=fv;y.value=yv;author.value=av;renderGenreFilter();
 }
 const bookSearchTextCache=new WeakMap();
@@ -1187,7 +1203,7 @@ function filteredBooks(){
   });
   const format=document.getElementById('format-filter').value,year=document.getElementById('year-filter').value,author=document.getElementById('author-filter').value;
   if(format)arr=arr.filter(b=>b.format===format);if(year)arr=arr.filter(b=>String(b.year)===year);
-  if(author)arr=arr.filter(b=>String(b.author||'').trim()===author);
+  if(author)arr=arr.filter(b=>normalizeAuthorFilterValue(b.author)===author);
   return arr;
 }
 function renderBooks(options={}){
