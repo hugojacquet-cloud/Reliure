@@ -56,13 +56,14 @@ assert.equal(registration[1], cache[1], "Version du service worker différente e
 assert.ok(worker.includes("./index.html"), "Le shell PWA doit mettre index.html en cache.");
 
 // The book-edit refresh actions and all maintenance workflows must stay wired.
-for (const id of ["book-refresh-isbn", "book-refresh-cover", "book-refresh-summary", "book-refresh-themes"]) {
+for (const id of ["book-refresh-isbn", "book-refresh-cover", "book-refresh-summary", "book-refresh-themes", "book-refresh-global", "book-refresh-global-status"]) {
   assert.ok(idSet.has(id), "Action de relance absente : " + id);
 }
 for (const id of ["isbn-match-start", "isbn-group-classify", "cover-scan-start", "summary-scan-start", "sheet-audit-run", "genre-scan-start"]) {
   assert.ok(idSet.has(id), "Outil de maintenance absent : " + id);
 }
 assert.ok(inlineScripts[0][2].includes("refreshBookThemes"), "La relance des thèmes n'est pas branchée.");
+assert.ok(inlineScripts[0][2].includes("runBookGlobalScan") && inlineScripts[0][2].includes("searchGoogleBookGlobal") && inlineScripts[0][2].includes("searchOpenLibraryGlobal") && inlineScripts[0][2].includes("searchBnfBookGlobal"), "Le scan global individuel doit réutiliser les réponses combinées Google Books, Open Library et BnF.");
 assert.ok(inlineScripts[0][2].includes("renderSummaryScanUI"), "L'interface du scan des résumés n'est pas reliée.");
 assert.ok(!html.includes('id="page-summaries"'), "L'ancienne page autonome des résumés ne doit plus exister.");
 assert.ok(inlineScripts[0][2].includes("const bookSearchTextCache=new WeakMap()"), "Le cache de recherche a disparu.");
