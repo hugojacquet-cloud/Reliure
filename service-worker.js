@@ -1,4 +1,4 @@
-const CACHE_NAME = 'reliure-shell-v66';
+const CACHE_NAME = 'reliure-shell-v67';
 const COVER_CACHE = 'reliure-covers-v1';
 const MAX_CACHED_COVERS = 300;
 const APP_SHELL = ['./', './index.html', './isbn-sources.js?v=3', './manifest.webmanifest', './icon.svg', './icon-192.png', './icon-512.png'];
