@@ -114,7 +114,7 @@
 <body>
 <div class="app">
 <aside class="sidebar" id="sidebar">
-  <div class="brand"><div class="brand-mark">R</div><div><div class="brand-name">Reliure</div><div class="brand-sub">Bibliothèque personnelle</div><div class="brand-version">Version 1.4.45 · 27/12/2026</div></div></div>
+  <div class="brand"><div class="brand-mark">R</div><div><div class="brand-name">Reliure</div><div class="brand-sub">Bibliothèque personnelle</div><div class="brand-version">Version 1.4.46 · 27/12/2026</div></div></div>
   <div class="nav-label">Ma collection</div>
   <button class="nav-item active" data-page="library"><span class="nav-icon">▤</span> Tous les livres <span class="nav-count" id="side-total">0</span></button>
   <button class="nav-item" data-page="reading"><span class="nav-icon">◷</span> En cours de lecture <span class="nav-count" id="side-reading">0</span></button>
@@ -3105,6 +3105,9 @@ async function runBookGlobalScan(){
   if(bookGlobalScanRunning||genreScanRunning||summaryScanRunning||coverScanRunning||isbnMatchRunning||isbnGroupClassificationRunning||nudgerImportRunning){
     toast('Un autre traitement est en cours. Attends sa fin avant de lancer le scan global.');return;
   }
+  if(['book-refresh-isbn','book-refresh-cover','book-refresh-summary','book-refresh-themes'].some(id=>document.getElementById(id)?.disabled)){
+    toast('Une recherche individuelle est déjà en cours. Attends sa fin avant de lancer le scan global.');return;
+  }
   const currentIsbn=cleanIsbn(document.getElementById('book-isbn').value);
   const isbn10=/^\d{9}[\dX]$/.test(currentIsbn)?currentIsbn:/^\d{13}$/.test(currentIsbn)?(book.isbn10&&isbn10To13(book.isbn10)===currentIsbn?book.isbn10:''):(book.isbn10||'');
   const isbn13=/^\d{13}$/.test(currentIsbn)?currentIsbn:/^\d{9}[\dX]$/.test(currentIsbn)?(book.isbn13&&isbn13To10(book.isbn13)===currentIsbn?book.isbn13:isbn10To13(currentIsbn)):(book.isbn13||'');
@@ -3128,11 +3131,17 @@ async function runBookGlobalScan(){
     ...(needBnf?[['BnF',()=>searchBnfBookGlobal(queryBook)]]:[])
   ];
   const originalLabel=button?.textContent||'Scan global';
-  const actionIds=['book-refresh-isbn','book-refresh-cover','book-refresh-summary','book-refresh-themes','book-refresh-global'];
+  const actionIds=['book-refresh-isbn','book-refresh-cover','book-refresh-summary','book-refresh-themes','book-refresh-global','lookup-isbn','scan-isbn','search-cover-web','delete-book'];
   const actionButtons=actionIds.map(id=>document.getElementById(id)).filter(Boolean);
   const submitButton=document.querySelector('#book-form button[type="submit"]');
+  const lockedFields=['book-title','book-author','book-isbn'].map(id=>document.getElementById(id)).filter(Boolean);
+  const priorFieldStates=lockedFields.map(field=>field.disabled);
+  const closeButtons=[...document.querySelectorAll('#book-modal [data-close="book-modal"]')];
+  const priorCloseStates=closeButtons.map(item=>item.disabled);
   bookGlobalScanRunning=true;
   actionButtons.forEach(item=>{item.disabled=true;});
+  lockedFields.forEach(field=>{field.disabled=true;});
+  closeButtons.forEach(item=>{item.disabled=true;});
   if(submitButton)submitButton.disabled=true;
   if(button)button.textContent='Scan en cours…';
   if(status)status.textContent='Recherche combinée en cours : Google Books, Open Library'+(needBnf?' et BnF':'')+'.';
@@ -3217,6 +3226,8 @@ async function runBookGlobalScan(){
   }finally{
     bookGlobalScanRunning=false;
     actionButtons.forEach(item=>{item.disabled=false;});
+    lockedFields.forEach((field,index)=>{field.disabled=priorFieldStates[index];});
+    closeButtons.forEach((item,index)=>{item.disabled=priorCloseStates[index];});
     if(submitButton)submitButton.disabled=false;
     if(button)button.textContent=originalLabel;
   }
@@ -4255,7 +4266,7 @@ document.getElementById('stop-scanner').onclick=stopBarcodeScanner;
 document.getElementById('scanner-manual').onclick=()=>{stopBarcodeScanner();closeModal('scanner-modal');document.getElementById('book-isbn').focus()};
 document.querySelectorAll('[data-close="scanner-modal"]').forEach(b=>b.addEventListener('click',stopBarcodeScanner));
 document.getElementById('scanner-modal').addEventListener('click',e=>{if(e.target.id==='scanner-modal')stopBarcodeScanner()});
-initIsbnSourceSettings();initGenreSourceSettings();setupInstallPrompt();if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('./service-worker.js?v=67',{updateViaCache:'none'}).then(reg=>reg.update()).catch(err=>console.warn('Actualisation du cache Reliure impossible :',err)));
+initIsbnSourceSettings();initGenreSourceSettings();setupInstallPrompt();if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('./service-worker.js?v=68',{updateViaCache:'none'}).then(reg=>reg.update()).catch(err=>console.warn('Actualisation du cache Reliure impossible :',err)));
 setConnectionLabel('Non connecté',false);updateCounts();renderSidebarGroups();renderBooks();renderGroups();renderMaintenance();restoreGoogleSession();
 </script>
 </body>
