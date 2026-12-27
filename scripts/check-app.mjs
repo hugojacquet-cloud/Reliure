@@ -46,6 +46,10 @@ assert.ok(inlineScripts[0][2].includes("author-filter').addEventListener('change
   inlineScripts[0][2].includes("'author-filter'].forEach"),
   "Le filtre auteur doit réagir au choix et être réinitialisable.");
 
+assert.ok(inlineScripts[0][2].includes("author-filter") &&
+  html.includes(".toolbar-left{display:grid;width:100%;grid-template-columns:repeat(2,minmax(0,1fr))") &&
+  html.includes(".toolbar-left .select-wrap select{display:block;width:100%;min-width:0;max-width:100%;overflow:hidden;text-overflow:ellipsis"),
+  "Les filtres doivent rester dans la largeur disponible sur mobile.");
 // Navigation must point to an existing page; three quick views intentionally reuse the library page.
 for (const match of html.matchAll(/data-page=["']([^"']+)["']/g)) {
   const page = match[1];
