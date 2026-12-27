@@ -56,6 +56,13 @@ assert.equal(registration[1], cache[1], "Version du service worker différente e
 assert.ok(worker.includes("./index.html"), "Le shell PWA doit mettre index.html en cache.");
 
 // The book-edit refresh actions and all maintenance workflows must stay wired.
+for (const id of ["bulk-delete-selected", "filtered-group-actions", "filtered-group-count", "filtered-group-target", "filtered-add-to-group", "group-delete-books-wrap", "group-delete-books-count", "delete-group-books"]) {
+  assert.ok(idSet.has(id), "Action de tri groupé absente : " + id);
+}
+assert.ok(inlineScripts[0][2].includes("function addFilteredBooksToGroup") &&
+  inlineScripts[0][2].includes("function deleteSelectedBooks") &&
+  inlineScripts[0][2].includes("function permanentlyDeleteBooks"),
+  "Les actions groupées de filtrage et de suppression doivent être implémentées.");
 for (const id of ["book-refresh-isbn", "book-refresh-cover", "book-refresh-summary", "book-refresh-themes", "book-refresh-global", "book-refresh-global-status"]) {
   assert.ok(idSet.has(id), "Action de relance absente : " + id);
 }
